@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import base64
 import datetime
+import io
 import json
 import os
 import random
@@ -12,6 +13,7 @@ import subprocess
 import tempfile
 import time
 import urllib.parse
+import zipfile
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from threading import Lock
 from typing import Optional
@@ -24,7 +26,9 @@ SOURCES_LIST_URL = os.getenv(
     "SOURCES_LIST_URL",
     "https://raw.githubusercontent.com/qw1ls/qwilsVPN---UPDATE-/refs/heads/main/sources.txt",
 )
+# Прокси с выходом в РФ (например socks5://user:pass@ip:port или http://ip:port) для проверки с точки зрения РФ
 RU_EGRESS_PROXY = os.getenv("RU_EGRESS_PROXY", "").strip()
+USE_RU_PROXY_FOR_CHECKS = os.getenv("USE_RU_PROXY_FOR_CHECKS", "1").strip() in ("1", "true", "yes")
 
 GITHUB_TOKEN = os.getenv("GITHUB_TOKEN", "").strip()
 GITHUB_REPOSITORY = os.getenv("GITHUB_REPOSITORY", "").strip()
@@ -38,13 +42,14 @@ BLACKLIST_AGE_LIMIT = int(os.getenv("BLACKLIST_AGE_LIMIT", str(30 * 60)))
 
 TIMEOUT_PER_URL = float(os.getenv("TIMEOUT_PER_URL", "4.0"))
 POP_APP_TIMEOUT = float(os.getenv("POP_APP_TIMEOUT", "4.5"))
-MAX_TCP_PING_MS = float(os.getenv("MAX_TCP_PING_MS", "800"))
+MAX_TCP_PING_MS = float(os.getenv("MAX_TCP_PING_MS", "700"))
 TCP_PING_TIMEOUT = MAX_TCP_PING_MS / 1000.0
 SPEEDTEST_TIMEOUT = float(os.getenv("SPEEDTEST_TIMEOUT", "4.5"))
-MIN_SPEED_MBPS = float(os.getenv("MIN_SPEED_MBPS", "0.5"))
+MIN_SPEED_MBPS = float(os.getenv("MIN_SPEED_MBPS", "1.0"))
 MAX_SANE_SPEED_MBPS = float(os.getenv("MAX_SANE_SPEED_MBPS", "1000.0"))
-MIN_TRANSFER_BYTES = int(os.getenv("MIN_TRANSFER_BYTES", "65536"))
-MIN_POP_APP_HITS = int(os.getenv("MIN_POP_APP_HITS", "3"))
+MIN_TRANSFER_BYTES = int(os.getenv("MIN_TRANSFER_BYTES", "131072"))
+# Ужесточаем порог 3-го шага (по умолчанию минимум 4 из 6 площадок)
+MIN_POP_APP_HITS = int(os.getenv("MIN_POP_APP_HITS", "4"))
 
 PING_WORKERS = int(os.getenv("PING_WORKERS", "100"))
 MAX_WORKERS = int(os.getenv("MAX_WORKERS", "28"))
@@ -55,13 +60,11 @@ XRAY_STARTUP_TIMEOUT = 2.0
 MAX_CANDIDATES = int(os.getenv("MAX_CANDIDATES", "0"))
 MAX_RUN_SECONDS = int(os.getenv("MAX_RUN_SECONDS", "1500"))
 
-# Шаг 2: базовая проверка доступности и скорости
 BASE_TEST_URLS = [
     "https://www.gstatic.com/generate_204",
     "https://cp.cloudflare.com/generate_204",
 ]
 
-# Шаг 3: проверка на популярных приложениях / сервисах (в 20 потоков)
 POP_APP_URLS = [
     ("Cloudflare", "https://cp.cloudflare.com/generate_204"),
     ("TikTok", "https://www.tiktok.com"),
@@ -250,7 +253,7 @@ def extract_host_port(line: str) -> Optional[tuple[str, int]]:
         if p.scheme in ("vless", "trojan"):
             if not p.hostname:
                 return None
-            return p.hostname, int(p.port or 443)
+            return p.hostname.lower(), int(p.port or 443)
         if p.scheme == "vmess":
             b64 = cleaned[8:]
             if not b64:
@@ -260,10 +263,37 @@ def extract_host_port(line: str) -> Optional[tuple[str, int]]:
             add = data.get("add")
             if not add:
                 return None
-            return str(add), int(data.get("port", 443))
+            return str(add).lower(), int(data.get("port", 443))
     except Exception:
         pass
     return None
+
+
+def dedup_key(line: str) -> Optional[str]:
+    """Формирует ключ для отсева одинаковых серверов (игнорируя #тег и порядок query-параметров)."""
+    cleaned = clean_config_line(line)
+    if not cleaned:
+        return None
+    try:
+        p = urllib.parse.urlparse(cleaned)
+        if p.scheme in ("vless", "trojan") and p.hostname:
+            qs = urllib.parse.parse_qs(p.query, keep_blank_values=False)
+            norm_q = "&".join(f"{k}={','.join(sorted(v))}" for k, v in sorted(qs.items()))
+            return f"{p.scheme}|{p.username}|{p.hostname.lower()}|{int(p.port or 443)}|{norm_q}"
+        if p.scheme == "vmess":
+            b64 = cleaned[8:]
+            b64 += "=" * (-len(b64) % 4)
+            data = json.loads(base64.b64decode(b64).decode("utf-8", errors="ignore"))
+            add = str(data.get("add", "")).lower()
+            port = int(data.get("port", 443))
+            uid = str(data.get("id", ""))
+            net = str(data.get("net", "tcp"))
+            sni = str(data.get("sni") or data.get("host") or "")
+            if add and uid:
+                return f"vmess|{uid}|{add}|{port}|{net}|{sni}"
+    except Exception:
+        pass
+    return cleaned
 
 
 def _build_stream_settings(query: dict, fallback_host: str) -> dict:
@@ -482,6 +512,26 @@ def _stop_xray(proc, path) -> None:
             pass
 
 
+def _build_xray_proxies(socks_port: int) -> dict[str, str]:
+    """Если задан RU_EGRESS_PROXY, направляет проверочные запросы через него (имитация проверки из РФ)."""
+    if RU_EGRESS_PROXY and USE_RU_PROXY_FOR_CHECKS:
+        return {"http": RU_EGRESS_PROXY, "https": RU_EGRESS_PROXY}
+    return {
+        "http": f"socks5h://127.0.0.1:{socks_port}",
+        "https": f"socks5h://127.0.0.1:{socks_port}",
+    }
+
+
+def _check_via_xray_socks(socks_port: int, url: str, timeout: float) -> bool:
+    """Делает запрос именно через локальный SOCKS5 от Xray."""
+    socks_proxies = {
+        "http": f"socks5h://127.0.0.1:{socks_port}",
+        "https": f"socks5h://127.0.0.1:{socks_port}",
+    }
+    r = requests.get(url, proxies=socks_proxies, timeout=timeout)
+    return 200 <= r.status_code < 400
+
+
 # --- Шаг 1: TCP-пинг ---
 def quick_reachability_check(line: str) -> Optional[str]:
     original = line.strip()
@@ -500,7 +550,7 @@ def quick_reachability_check(line: str) -> Optional[str]:
     return original
 
 
-# --- Шаг 2: Базовый Xray-тест и замер скорости ---
+# --- Шаг 2: Xray-тест и замер скорости ---
 def test_and_measure_config(line: str) -> Optional[tuple[str, float]]:
     original = line.strip()
     hp = extract_host_port(original)
@@ -526,7 +576,7 @@ def test_and_measure_config(line: str) -> Optional[tuple[str, float]]:
             add_to_blacklist_local(host, port)
             return None
 
-        proxies = {
+        socks_proxies = {
             "http": f"socks5h://127.0.0.1:{socks_port}",
             "https": f"socks5h://127.0.0.1:{socks_port}",
         }
@@ -534,8 +584,7 @@ def test_and_measure_config(line: str) -> Optional[tuple[str, float]]:
         probe_ok = False
         for url in BASE_TEST_URLS:
             try:
-                r = requests.get(url, proxies=proxies, timeout=TIMEOUT_PER_URL)
-                if 200 <= r.status_code < 400:
+                if _check_via_xray_socks(socks_port, url, TIMEOUT_PER_URL):
                     probe_ok = True
                     break
             except requests.RequestException:
@@ -548,7 +597,7 @@ def test_and_measure_config(line: str) -> Optional[tuple[str, float]]:
         speeds: list[float] = []
         for url in SPEEDTEST_URLS:
             try:
-                with requests.get(url, proxies=proxies, timeout=SPEEDTEST_TIMEOUT, stream=True) as r:
+                with requests.get(url, proxies=socks_proxies, timeout=SPEEDTEST_TIMEOUT, stream=True) as r:
                     if r.status_code != 200:
                         continue
                     downloaded = 0
@@ -568,7 +617,7 @@ def test_and_measure_config(line: str) -> Optional[tuple[str, float]]:
                 continue
 
         if not speeds:
-            return original, 0.5
+            return None
 
         return original, round(statistics.median(speeds), 1)
     except Exception:
@@ -578,7 +627,7 @@ def test_and_measure_config(line: str) -> Optional[tuple[str, float]]:
         _stop_xray(proc, cfg)
 
 
-# --- Шаг 3: Проверка на популярных приложениях (Cloudflare, TikTok, Gemini, YouTube, Telegram, Instagram) ---
+# --- Шаг 3: Проверка на популярных приложениях ---
 def pop_apps_check(item: tuple[str, float]) -> Optional[tuple[str, float]]:
     line, spd = item
     hp = extract_host_port(line)
@@ -599,16 +648,10 @@ def pop_apps_check(item: tuple[str, float]) -> Optional[tuple[str, float]]:
         if not wait_for_port(socks_port):
             return None
 
-        proxies = {
-            "http": f"socks5h://127.0.0.1:{socks_port}",
-            "https": f"socks5h://127.0.0.1:{socks_port}",
-        }
-
         app_hits = 0
         for _, url in POP_APP_URLS:
             try:
-                r = requests.get(url, proxies=proxies, timeout=POP_APP_TIMEOUT)
-                if 200 <= r.status_code < 400:
+                if _check_via_xray_socks(socks_port, url, POP_APP_TIMEOUT):
                     app_hits += 1
             except requests.RequestException:
                 continue
@@ -624,27 +667,29 @@ def pop_apps_check(item: tuple[str, float]) -> Optional[tuple[str, float]]:
         _stop_xray(proc, cfg)
 
 
-def fetch_configs_from_source(url: str) -> list[str]:
-    text = ""
-    proxies = {"http": RU_EGRESS_PROXY, "https": RU_EGRESS_PROXY} if RU_EGRESS_PROXY else None
-    try:
-        with _session.get(url, timeout=(4, 8), stream=True, proxies=proxies) as r:
-            if r.status_code == 200:
-                content, downloaded, start_time = [], 0, time.time()
-                for chunk in r.iter_content(chunk_size=65536):
-                    if chunk:
-                        content.append(chunk)
-                        downloaded += len(chunk)
-                    if downloaded > 5 * 1024 * 1024 or (time.time() - start_time) > 12:
-                        break
-                text = b"".join(content).decode("utf-8", errors="ignore").strip()
-    except requests.RequestException:
-        return []
+def _extract_configs_from_bytes(raw: bytes, url_hint: str = "") -> list[str]:
+    """Извлекает ссылки конфигов из обычного текста, base64 или .zip-архива."""
+    found_lines: list[str] = []
 
+    if raw[:2] == b"PK" or url_hint.lower().endswith(".zip"):
+        try:
+            with zipfile.ZipFile(io.BytesIO(raw)) as zf:
+                for name in zf.namelist():
+                    if name.endswith("/"):
+                        continue
+                    try:
+                        member_bytes = zf.read(name)
+                        member_text = member_bytes.decode("utf-8", errors="ignore")
+                        found_lines.extend(re.findall(r"(?:vless|vmess|trojan)://[^\s\"'<>]+", member_text))
+                    except Exception:
+                        continue
+        except Exception:
+            pass
+
+    text = raw.decode("utf-8", errors="ignore").strip()
     if not text:
-        return []
+        return found_lines
 
-    found_lines = []
     found_lines.extend(re.findall(r"(?:vless|vmess|trojan)://[^\s\"'<>]+", text))
 
     try:
@@ -655,11 +700,36 @@ def fetch_configs_from_source(url: str) -> list[str]:
     except Exception:
         pass
 
-    unique_lines = []
-    seen = set()
+    return found_lines
+
+
+def fetch_configs_from_source(url: str) -> list[str]:
+    """Скачивает источник (включая файлы/подписки/архивы) и возвращает уникальные конфиги."""
+    proxies = {"http": RU_EGRESS_PROXY, "https": RU_EGRESS_PROXY} if RU_EGRESS_PROXY else None
+    raw_bytes = b""
+    try:
+        with _session.get(url, timeout=(4, 10), stream=True, proxies=proxies) as r:
+            if r.status_code == 200:
+                content, downloaded, start_time = [], 0, time.time()
+                for chunk in r.iter_content(chunk_size=65536):
+                    if chunk:
+                        content.append(chunk)
+                        downloaded += len(chunk)
+                    if downloaded > 10 * 1024 * 1024 or (time.time() - start_time) > 15:
+                        break
+                raw_bytes = b"".join(content)
+    except requests.RequestException:
+        return []
+
+    if not raw_bytes:
+        return []
+
+    found_lines = _extract_configs_from_bytes(raw_bytes, url)
+    unique_lines: list[str] = []
+    seen: set[str] = set()
     for line in found_lines:
         line = line.strip()
-        if line not in seen:
+        if line and line not in seen:
             seen.add(line)
             unique_lines.append(line)
     return unique_lines
@@ -694,14 +764,21 @@ def fetch_all_configs_dedup() -> list[str]:
             log(f"{src} -> {len(cfgs)} конфигов")
             all_cfgs.extend(cfgs)
 
-    log(f"Собрано {len(all_cfgs)} сырых конфигов. Удаляем дубликаты...")
-    unique: dict[tuple[str, int], str] = {}
+    log(f"Собрано {len(all_cfgs)} сырых конфигов. Жёстко удаляем дубликаты...")
+    unique_by_hp: dict[tuple[str, int], str] = {}
+    unique_by_key: dict[str, str] = {}
     for cfg in all_cfgs:
         hp = extract_host_port(cfg)
-        if hp and hp not in unique:
-            unique[hp] = cfg
-    configs = list(unique.values())
-    log(f"Уникальных конфигов: {len(configs)}")
+        dkey = dedup_key(cfg)
+        if not hp or not dkey:
+            continue
+        if hp in unique_by_hp or dkey in unique_by_key:
+            continue
+        unique_by_hp[hp] = cfg
+        unique_by_key[dkey] = cfg
+
+    configs = list(unique_by_key.values())
+    log(f"Уникальных конфигов после очистки дублей: {len(configs)}")
     return configs
 
 
