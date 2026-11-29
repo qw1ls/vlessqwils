@@ -89,8 +89,7 @@ jobs:
           MAX_WORKERS: "28"
           THIRD_CHECK_WORKERS: "20"
           MAX_CANDIDATES: "0"
-          MAX_RUN_SECONDS: "1500"
-          MIN_POP_APP_HITS: "6"
+          MAX_RUN_SECONDS: "150
         run: python checker.py
 
       - name: Commit and push working configs
