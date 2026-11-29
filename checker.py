@@ -27,14 +27,15 @@ SOURCES_LIST_URL = os.getenv(
     "https://raw.githubusercontent.com/qw1ls/qwilsVPN---UPDATE-/refs/heads/main/sources.txt",
 )
 
-# Опциональный прокси (например socks5://188.130.209.213:порт), если поднят на бесплатном/тестовом VPS в РФ
-RU_EGRESS_PROXY = os.getenv("RU_EGRESS_PROXY", "").strip()
-USE_RU_PROXY_FOR_CHECKS = os.getenv("USE_RU_PROXY_FOR_CHECKS", "1").strip() in ("1", "true", "yes")
+_RAW_RU_PROXY = os.getenv("RU_EGRESS_PROXY", "188.130.209.213").strip()
+if _RAW_RU_PROXY and "://" not in _RAW_RU_PROXY:
+    RU_EGRESS_PROXY = f"socks5://{_RAW_RU_PROXY}:1080"
+else:
+    RU_EGRESS_PROXY = _RAW_RU_PROXY
 
-# Проверка через check-host.net API (с упором на RU-ноды, если включено)
+USE_RU_PROXY_FOR_CHECKS = os.getenv("USE_RU_PROXY_FOR_CHECKS", "1").strip() in ("1", "true", "yes")
 USE_CHECKHOST_API = os.getenv("USE_CHECKHOST_API", "1").strip() in ("1", "true", "yes")
 CHECKHOST_RU_ONLY = os.getenv("CHECKHOST_RU_ONLY", "1").strip() in ("1", "true", "yes")
-CHECKHOST_MAX_WORKERS = int(os.getenv("CHECKHOST_MAX_WORKERS", "12"))
 
 GITHUB_TOKEN = os.getenv("GITHUB_TOKEN", "").strip()
 GITHUB_REPOSITORY = os.getenv("GITHUB_REPOSITORY", "").strip()
@@ -44,17 +45,18 @@ WORKING_OUTPUT = os.getenv("OUTPUT_FILE", "working_configs.txt").strip()
 BLACKLIST_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "blacklist_local.txt")
 
 TAG_HANDLE = "@qw1lsVPN"
-BLACKLIST_AGE_LIMIT = int(os.getenv("BLACKLIST_AGE_LIMIT", str(30 * 60)))
+BLACKLIST_AGE_LIMIT = int(os.getenv("BLACKLIST_AGE_LIMIT", str(45 * 60)))
 
-TIMEOUT_PER_URL = float(os.getenv("TIMEOUT_PER_URL", "4.0"))
-POP_APP_TIMEOUT = float(os.getenv("POP_APP_TIMEOUT", "4.5"))
-MAX_TCP_PING_MS = float(os.getenv("MAX_TCP_PING_MS", "600"))
+# Максимально строгие пороги отбора
+TIMEOUT_PER_URL = float(os.getenv("TIMEOUT_PER_URL", "3.5"))
+POP_APP_TIMEOUT = float(os.getenv("POP_APP_TIMEOUT", "4.0"))
+MAX_TCP_PING_MS = float(os.getenv("MAX_TCP_PING_MS", "450"))
 TCP_PING_TIMEOUT = MAX_TCP_PING_MS / 1000.0
 SPEEDTEST_TIMEOUT = float(os.getenv("SPEEDTEST_TIMEOUT", "4.5"))
-MIN_SPEED_MBPS = float(os.getenv("MIN_SPEED_MBPS", "1.5"))
+MIN_SPEED_MBPS = float(os.getenv("MIN_SPEED_MBPS", "2.5"))
 MAX_SANE_SPEED_MBPS = float(os.getenv("MAX_SANE_SPEED_MBPS", "1000.0"))
-MIN_TRANSFER_BYTES = int(os.getenv("MIN_TRANSFER_BYTES", "262144"))  # минимум 256 KB
-MIN_POP_APP_HITS = int(os.getenv("MIN_POP_APP_HITS", "4"))
+MIN_TRANSFER_BYTES = int(os.getenv("MIN_TRANSFER_BYTES", "524288"))  # минимум 512 KB
+MIN_POP_APP_HITS = int(os.getenv("MIN_POP_APP_HITS", "5"))  # минимум 5 из 6 популярных сервисов
 
 PING_WORKERS = int(os.getenv("PING_WORKERS", "100"))
 MAX_WORKERS = int(os.getenv("MAX_WORKERS", "28"))
@@ -70,6 +72,7 @@ BASE_TEST_URLS = [
     "https://cp.cloudflare.com/generate_204",
 ]
 
+# 6 популярных площадок: Cloudflare, TikTok, Gemini, YouTube, Telegram, Instagram
 POP_APP_CHECKS = [
     ("Cloudflare", "https://cp.cloudflare.com/generate_204", 204, None),
     ("TikTok", "https://www.tiktok.com", 200, "tiktok"),
@@ -80,7 +83,7 @@ POP_APP_CHECKS = [
 ]
 
 SPEEDTEST_URLS = [
-    "https://speed.cloudflare.com/__down?bytes=3000000",
+    "https://speed.cloudflare.com/__down?bytes=5000000",
     "https://raw.githubusercontent.com/BitDoctor/speed-test-file/refs/heads/master/5mb.txt",
 ]
 BLOCKED_COUNTRIES = {"JP", "VN", "AF", "IR", "TM", "CN", "KR"}
@@ -526,7 +529,6 @@ def _stop_xray(proc, path) -> None:
 
 
 def _get_checkhost_ru_nodes() -> list[str]:
-    """Получает список RU-нод из check-host.net /nodes."""
     global ru_nodes_cache
     if ru_nodes_cache is not None:
         return ru_nodes_cache
@@ -552,7 +554,6 @@ def _get_checkhost_ru_nodes() -> list[str]:
 
 
 def check_via_checkhost_tcp(host: str, port: int) -> bool:
-    """Проверяет TCP-доступность хост:порт через check-host.net API (с RU-нодами при наличии)."""
     if not USE_CHECKHOST_API:
         return True
     cache_key = f"{host}:{port}"
@@ -565,7 +566,6 @@ def check_via_checkhost_tcp(host: str, port: int) -> bool:
     if CHECKHOST_RU_ONLY:
         ru_nodes = _get_checkhost_ru_nodes()
         if not ru_nodes:
-            # Если RU-нод нет или API недоступен — не режем хост по ошибке
             return True
         for n in ru_nodes:
             params.append(("node", n))
@@ -577,8 +577,7 @@ def check_via_checkhost_tcp(host: str, port: int) -> bool:
         r = _session.get("https://check-host.net/check-tcp", params=params, timeout=6.0)
         if r.status_code != 200:
             return True
-        req_data = r.json()
-        req_id = req_data.get("request_id")
+        req_id = r.json().get("request_id")
         if not req_id:
             return True
 
@@ -649,7 +648,6 @@ def _ru_egress_reachable() -> bool:
         return False
 
 
-# --- Шаг 1: TCP-пинг ---
 def quick_reachability_check(line: str) -> Optional[str]:
     original = line.strip()
     hp = extract_host_port(original)
@@ -667,7 +665,6 @@ def quick_reachability_check(line: str) -> Optional[str]:
     return original
 
 
-# --- Шаг 2: Xray-тест и замер скорости ---
 def test_and_measure_config(line: str) -> Optional[tuple[str, float]]:
     original = line.strip()
     hp = extract_host_port(original)
@@ -723,10 +720,10 @@ def test_and_measure_config(line: str) -> Optional[tuple[str, float]]:
                         if not chunk:
                             break
                         downloaded += len(chunk)
-                        if (time.perf_counter() - start) >= SPEEDTEST_TIMEOUT or downloaded >= 3 * 1024 * 1024:
+                        if (time.perf_counter() - start) >= SPEEDTEST_TIMEOUT or downloaded >= 4 * 1024 * 1024:
                             break
                     elapsed = time.perf_counter() - start
-                    if downloaded >= MIN_TRANSFER_BYTES and elapsed >= 0.2:
+                    if downloaded >= MIN_TRANSFER_BYTES and elapsed >= 0.25:
                         mbps = (downloaded * 8.0) / (elapsed * 1_000_000.0)
                         if MIN_SPEED_MBPS <= mbps <= MAX_SANE_SPEED_MBPS:
                             speeds.append(mbps)
@@ -734,6 +731,7 @@ def test_and_measure_config(line: str) -> Optional[tuple[str, float]]:
                 continue
 
         if not speeds:
+            add_to_blacklist_local(host, port)
             return None
 
         return original, round(statistics.median(speeds), 1)
@@ -744,7 +742,6 @@ def test_and_measure_config(line: str) -> Optional[tuple[str, float]]:
         _stop_xray(proc, cfg)
 
 
-# --- Шаг 3: Проверка через check-host.net + популярные сервисы ---
 def pop_apps_check(item: tuple[str, float], ru_proxy_active: bool) -> Optional[tuple[str, float]]:
     line, spd = item
     hp = extract_host_port(line)
@@ -990,7 +987,7 @@ def main() -> None:
         log(f"Проверяем все {len(configs)} уникальных конфигов.")
 
     total = len(configs)
-    log(f"Шаг 1/3: TCP-пинг ({PING_WORKERS} потоков) для {total} конфигов...")
+    log(f"Шаг 1/3: TCP-пинг ({PING_WORKERS} потоков, лимит {MAX_TCP_PING_MS} мс) для {total} конфигов...")
 
     alive = []
     with ThreadPoolExecutor(max_workers=PING_WORKERS) as ex:
@@ -1010,7 +1007,7 @@ def main() -> None:
         save_blacklist()
         return
 
-    log(f"Шаг 2/3: Базовый Xray-тест и скорость ({len(alive)} конфигов, {MAX_WORKERS} потоков)...")
+    log(f"Шаг 2/3: Xray-тест и скорость >= {MIN_SPEED_MBPS} Mbps ({len(alive)} конфигов, {MAX_WORKERS} потоков)...")
     measured: list[tuple[str, float]] = []
     with ThreadPoolExecutor(max_workers=MAX_WORKERS) as ex:
         futures = {ex.submit(test_and_measure_config, c): c for c in alive}
@@ -1038,7 +1035,7 @@ def main() -> None:
 
     app_names = ", ".join(name for name, _, _, _ in POP_APP_CHECKS)
     log(
-        f"Шаг 3/3: Check-Host + сервисы ({app_names}) "
+        f"Шаг 3/3: Жёсткая проверка сервисов ({app_names}) "
         f"в {THIRD_CHECK_WORKERS} потоках (нужно >= {MIN_POP_APP_HITS}/{len(POP_APP_CHECKS)})..."
     )
     checked: list[tuple[str, float]] = []
@@ -1054,7 +1051,7 @@ def main() -> None:
             if res:
                 checked.append(res)
             if done_apps % 50 == 0 or done_apps == len(measured):
-                log(f"  шаг 3 (check-host+приложения): {done_apps}/{len(measured)}, прошло: {len(checked)}")
+                log(f"  шаг 3 (приложения): {done_apps}/{len(measured)}, прошло: {len(checked)}")
 
     save_blacklist()
 
