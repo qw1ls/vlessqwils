@@ -27,16 +27,14 @@ SOURCES_LIST_URL = os.getenv(
     "https://raw.githubusercontent.com/qw1ls/qwilsVPN---UPDATE-/refs/heads/main/sources.txt",
 )
 
-# Если передан голый IP 188.130.209.213 — приводим к socks5://188.130.209.213:1080,
-# либо используем готовый URL из RU_EGRESS_PROXY (например socks5://user:pass@188.130.209.213:1080)
-_RAW_RU_PROXY = os.getenv("RU_EGRESS_PROXY", "188.130.209.213").strip()
-if _RAW_RU_PROXY and "://" not in _RAW_RU_PROXY:
-    RU_EGRESS_PROXY = f"socks5://{_RAW_RU_PROXY}:1080"
-else:
-    RU_EGRESS_PROXY = _RAW_RU_PROXY
-
-# Использовать RU_EGRESS_PROXY для проверки доступности со стороны РФ
+# Опциональный прокси (например socks5://188.130.209.213:порт), если поднят на бесплатном/тестовом VPS в РФ
+RU_EGRESS_PROXY = os.getenv("RU_EGRESS_PROXY", "").strip()
 USE_RU_PROXY_FOR_CHECKS = os.getenv("USE_RU_PROXY_FOR_CHECKS", "1").strip() in ("1", "true", "yes")
+
+# Проверка через check-host.net API (с упором на RU-ноды, если включено)
+USE_CHECKHOST_API = os.getenv("USE_CHECKHOST_API", "1").strip() in ("1", "true", "yes")
+CHECKHOST_RU_ONLY = os.getenv("CHECKHOST_RU_ONLY", "1").strip() in ("1", "true", "yes")
+CHECKHOST_MAX_WORKERS = int(os.getenv("CHECKHOST_MAX_WORKERS", "12"))
 
 GITHUB_TOKEN = os.getenv("GITHUB_TOKEN", "").strip()
 GITHUB_REPOSITORY = os.getenv("GITHUB_REPOSITORY", "").strip()
@@ -50,12 +48,12 @@ BLACKLIST_AGE_LIMIT = int(os.getenv("BLACKLIST_AGE_LIMIT", str(30 * 60)))
 
 TIMEOUT_PER_URL = float(os.getenv("TIMEOUT_PER_URL", "4.0"))
 POP_APP_TIMEOUT = float(os.getenv("POP_APP_TIMEOUT", "4.5"))
-MAX_TCP_PING_MS = float(os.getenv("MAX_TCP_PING_MS", "650"))
+MAX_TCP_PING_MS = float(os.getenv("MAX_TCP_PING_MS", "600"))
 TCP_PING_TIMEOUT = MAX_TCP_PING_MS / 1000.0
 SPEEDTEST_TIMEOUT = float(os.getenv("SPEEDTEST_TIMEOUT", "4.5"))
-MIN_SPEED_MBPS = float(os.getenv("MIN_SPEED_MBPS", "1.2"))
+MIN_SPEED_MBPS = float(os.getenv("MIN_SPEED_MBPS", "1.5"))
 MAX_SANE_SPEED_MBPS = float(os.getenv("MAX_SANE_SPEED_MBPS", "1000.0"))
-MIN_TRANSFER_BYTES = int(os.getenv("MIN_TRANSFER_BYTES", "196608"))  # минимум 192 KB
+MIN_TRANSFER_BYTES = int(os.getenv("MIN_TRANSFER_BYTES", "262144"))  # минимум 256 KB
 MIN_POP_APP_HITS = int(os.getenv("MIN_POP_APP_HITS", "4"))
 
 PING_WORKERS = int(os.getenv("PING_WORKERS", "100"))
@@ -72,7 +70,6 @@ BASE_TEST_URLS = [
     "https://cp.cloudflare.com/generate_204",
 ]
 
-# Проверка на популярных сервисах с контролем реального ответа (чтобы не считать заглушки/блокировки успехом)
 POP_APP_CHECKS = [
     ("Cloudflare", "https://cp.cloudflare.com/generate_204", 204, None),
     ("TikTok", "https://www.tiktok.com", 200, "tiktok"),
@@ -90,6 +87,9 @@ BLOCKED_COUNTRIES = {"JP", "VN", "AF", "IR", "TM", "CN", "KR"}
 
 blacklist_dict: dict[tuple[str, int], int] = {}
 blacklist_lock = Lock()
+checkhost_cache: dict[str, bool] = {}
+checkhost_lock = Lock()
+ru_nodes_cache: Optional[list[str]] = None
 country_cache: dict[str, tuple[str, str]] = {}
 dns_cache: dict[str, Optional[str]] = {}
 
@@ -97,6 +97,7 @@ _session = requests.Session()
 _session.headers.update(
     {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+        "Accept": "application/json",
         "Connection": "close",
     }
 )
@@ -524,6 +525,91 @@ def _stop_xray(proc, path) -> None:
             pass
 
 
+def _get_checkhost_ru_nodes() -> list[str]:
+    """Получает список RU-нод из check-host.net /nodes."""
+    global ru_nodes_cache
+    if ru_nodes_cache is not None:
+        return ru_nodes_cache
+    try:
+        r = _session.get("https://check-host.net/nodes/hosts", timeout=6.0)
+        if r.status_code == 200:
+            data = r.json()
+            nodes = data.get("nodes", {}) if isinstance(data, dict) else {}
+            ru_list = [
+                name
+                for name, info in nodes.items()
+                if isinstance(info, dict)
+                and isinstance(info.get("location"), list)
+                and len(info["location"]) >= 1
+                and str(info["location"][0]).lower() == "ru"
+            ]
+            ru_nodes_cache = ru_list[:3]
+            return ru_nodes_cache
+    except Exception:
+        pass
+    ru_nodes_cache = []
+    return []
+
+
+def check_via_checkhost_tcp(host: str, port: int) -> bool:
+    """Проверяет TCP-доступность хост:порт через check-host.net API (с RU-нодами при наличии)."""
+    if not USE_CHECKHOST_API:
+        return True
+    cache_key = f"{host}:{port}"
+    with checkhost_lock:
+        if cache_key in checkhost_cache:
+            return checkhost_cache[cache_key]
+
+    target = f"{host}:{port}"
+    params: list[tuple[str, str]] = [("host", target)]
+    if CHECKHOST_RU_ONLY:
+        ru_nodes = _get_checkhost_ru_nodes()
+        if not ru_nodes:
+            # Если RU-нод нет или API недоступен — не режем хост по ошибке
+            return True
+        for n in ru_nodes:
+            params.append(("node", n))
+    else:
+        params.append(("max_nodes", "3"))
+
+    ok = True
+    try:
+        r = _session.get("https://check-host.net/check-tcp", params=params, timeout=6.0)
+        if r.status_code != 200:
+            return True
+        req_data = r.json()
+        req_id = req_data.get("request_id")
+        if not req_id:
+            return True
+
+        time.sleep(1.5)
+        for _ in range(3):
+            res_r = _session.get(f"https://check-host.net/check-result/{req_id}", timeout=6.0)
+            if res_r.status_code == 200:
+                res_json = res_r.json()
+                if isinstance(res_json, dict) and any(v is not None for v in res_json.values()):
+                    success_count = 0
+                    total_checked = 0
+                    for entry in res_json.values():
+                        if not isinstance(entry, list) or not entry:
+                            continue
+                        first = entry[0]
+                        if isinstance(first, dict):
+                            total_checked += 1
+                            if "error" not in first and first.get("ping") is not None:
+                                success_count += 1
+                    if total_checked > 0:
+                        ok = success_count > 0
+                    break
+            time.sleep(1.0)
+    except Exception:
+        ok = True
+
+    with checkhost_lock:
+        checkhost_cache[cache_key] = ok
+    return ok
+
+
 def _probe_url(
     url: str,
     timeout: float,
@@ -531,7 +617,6 @@ def _probe_url(
     body_marker: Optional[str] = None,
     proxies: Optional[dict[str, str]] = None,
 ) -> bool:
-    """Проверяет реальный ответ сайта/сервиса, отсекая пустые заглушки и страницы блокировок."""
     r = requests.get(url, proxies=proxies, timeout=timeout, allow_redirects=True)
     if expected_status is not None:
         if r.status_code != expected_status:
@@ -542,7 +627,6 @@ def _probe_url(
 
     if body_marker:
         text_sample = (r.text or "")[:16384].lower()
-        # Отсекаем типовые заглушки блокировок/провайдеров
         if any(
             bad in text_sample
             for bad in ("заблокирован", "доступ ограничен", "ограничен по решению", "antizapret", "roskomsvoboda")
@@ -555,7 +639,6 @@ def _probe_url(
 
 
 def _ru_egress_reachable() -> bool:
-    """Проверяет, доступен ли RU_EGRESS_PROXY (188.130.209.213), чтобы не зарезать все ноды при мёртвом прокси."""
     if not RU_EGRESS_PROXY or not USE_RU_PROXY_FOR_CHECKS:
         return False
     proxies = {"http": RU_EGRESS_PROXY, "https": RU_EGRESS_PROXY}
@@ -661,13 +744,17 @@ def test_and_measure_config(line: str) -> Optional[tuple[str, float]]:
         _stop_xray(proc, cfg)
 
 
-# --- Шаг 3: Проверка сервисов с учётом ТСПУ ---
+# --- Шаг 3: Проверка через check-host.net + популярные сервисы ---
 def pop_apps_check(item: tuple[str, float], ru_proxy_active: bool) -> Optional[tuple[str, float]]:
     line, spd = item
     hp = extract_host_port(line)
     if not hp:
         return None
     host, port = hp
+
+    if not check_via_checkhost_tcp(host, port):
+        add_to_blacklist_local(host, port)
+        return None
 
     outbound = _line_to_outbound(line)
     if not outbound:
@@ -691,10 +778,8 @@ def pop_apps_check(item: tuple[str, float], ru_proxy_active: bool) -> Optional[t
         app_hits = 0
         for _, url, exp_status, marker in POP_APP_CHECKS:
             try:
-                # 1) Проверяем через сам VPN-конфиг (Xray)
                 if not _probe_url(url, POP_APP_TIMEOUT, exp_status, marker, proxies=socks_proxies):
                     continue
-                # 2) Если доступен российский прокси 188.130.209.213 — сверяем доступность со стороны РФ
                 if ru_proxies and not _probe_url(url, POP_APP_TIMEOUT, exp_status, marker, proxies=ru_proxies):
                     continue
                 app_hits += 1
@@ -762,7 +847,6 @@ def fetch_configs_from_source(url: str) -> list[str]:
                         break
                 raw_bytes = b"".join(content)
     except requests.RequestException:
-        # Если прокси на 188.130.209.213 недоступен при скачивании списка — пробуем напрямую
         if proxies:
             try:
                 with _session.get(url, timeout=(4, 10), stream=True) as r:
@@ -954,7 +1038,7 @@ def main() -> None:
 
     app_names = ", ".join(name for name, _, _, _ in POP_APP_CHECKS)
     log(
-        f"Шаг 3/3: Проверка сервисов ({app_names}) "
+        f"Шаг 3/3: Check-Host + сервисы ({app_names}) "
         f"в {THIRD_CHECK_WORKERS} потоках (нужно >= {MIN_POP_APP_HITS}/{len(POP_APP_CHECKS)})..."
     )
     checked: list[tuple[str, float]] = []
@@ -970,12 +1054,12 @@ def main() -> None:
             if res:
                 checked.append(res)
             if done_apps % 50 == 0 or done_apps == len(measured):
-                log(f"  шаг 3 (приложения): {done_apps}/{len(measured)}, прошло: {len(checked)}")
+                log(f"  шаг 3 (check-host+приложения): {done_apps}/{len(measured)}, прошло: {len(checked)}")
 
     save_blacklist()
 
     if not checked:
-        log("Ни один сервер не прошёл проверку популярных приложений — файл не перезаписан.")
+        log("Ни один сервер не прошёл проверку — файл не перезаписан.")
         return
 
     hosts = [hp[0] for line, _ in checked if (hp := extract_host_port(line))]
