@@ -26,8 +26,16 @@ SOURCES_LIST_URL = os.getenv(
     "SOURCES_LIST_URL",
     "https://raw.githubusercontent.com/qw1ls/qwilsVPN---UPDATE-/refs/heads/main/sources.txt",
 )
-# Прокси с выходом в РФ (например socks5://user:pass@ip:port или http://ip:port) для проверки с точки зрения РФ
-RU_EGRESS_PROXY = os.getenv("RU_EGRESS_PROXY", "").strip()
+
+# Если передан голый IP 188.130.209.213 — приводим к socks5://188.130.209.213:1080,
+# либо используем готовый URL из RU_EGRESS_PROXY (например socks5://user:pass@188.130.209.213:1080)
+_RAW_RU_PROXY = os.getenv("RU_EGRESS_PROXY", "188.130.209.213").strip()
+if _RAW_RU_PROXY and "://" not in _RAW_RU_PROXY:
+    RU_EGRESS_PROXY = f"socks5://{_RAW_RU_PROXY}:1080"
+else:
+    RU_EGRESS_PROXY = _RAW_RU_PROXY
+
+# Использовать RU_EGRESS_PROXY для проверки доступности со стороны РФ
 USE_RU_PROXY_FOR_CHECKS = os.getenv("USE_RU_PROXY_FOR_CHECKS", "1").strip() in ("1", "true", "yes")
 
 GITHUB_TOKEN = os.getenv("GITHUB_TOKEN", "").strip()
@@ -42,13 +50,12 @@ BLACKLIST_AGE_LIMIT = int(os.getenv("BLACKLIST_AGE_LIMIT", str(30 * 60)))
 
 TIMEOUT_PER_URL = float(os.getenv("TIMEOUT_PER_URL", "4.0"))
 POP_APP_TIMEOUT = float(os.getenv("POP_APP_TIMEOUT", "4.5"))
-MAX_TCP_PING_MS = float(os.getenv("MAX_TCP_PING_MS", "700"))
+MAX_TCP_PING_MS = float(os.getenv("MAX_TCP_PING_MS", "650"))
 TCP_PING_TIMEOUT = MAX_TCP_PING_MS / 1000.0
 SPEEDTEST_TIMEOUT = float(os.getenv("SPEEDTEST_TIMEOUT", "4.5"))
-MIN_SPEED_MBPS = float(os.getenv("MIN_SPEED_MBPS", "1.0"))
+MIN_SPEED_MBPS = float(os.getenv("MIN_SPEED_MBPS", "1.2"))
 MAX_SANE_SPEED_MBPS = float(os.getenv("MAX_SANE_SPEED_MBPS", "1000.0"))
-MIN_TRANSFER_BYTES = int(os.getenv("MIN_TRANSFER_BYTES", "131072"))
-# Ужесточаем порог 3-го шага (по умолчанию минимум 4 из 6 площадок)
+MIN_TRANSFER_BYTES = int(os.getenv("MIN_TRANSFER_BYTES", "196608"))  # минимум 192 KB
 MIN_POP_APP_HITS = int(os.getenv("MIN_POP_APP_HITS", "4"))
 
 PING_WORKERS = int(os.getenv("PING_WORKERS", "100"))
@@ -65,13 +72,14 @@ BASE_TEST_URLS = [
     "https://cp.cloudflare.com/generate_204",
 ]
 
-POP_APP_URLS = [
-    ("Cloudflare", "https://cp.cloudflare.com/generate_204"),
-    ("TikTok", "https://www.tiktok.com"),
-    ("Gemini", "https://gemini.google.com"),
-    ("YouTube", "https://www.youtube.com/generate_204"),
-    ("Telegram", "https://telegram.org"),
-    ("Instagram", "https://www.instagram.com"),
+# Проверка на популярных сервисах с контролем реального ответа (чтобы не считать заглушки/блокировки успехом)
+POP_APP_CHECKS = [
+    ("Cloudflare", "https://cp.cloudflare.com/generate_204", 204, None),
+    ("TikTok", "https://www.tiktok.com", 200, "tiktok"),
+    ("Gemini", "https://gemini.google.com", 200, "google"),
+    ("YouTube", "https://www.youtube.com/generate_204", 204, None),
+    ("Telegram", "https://telegram.org", 200, "telegram"),
+    ("Instagram", "https://www.instagram.com", 200, "instagram"),
 ]
 
 SPEEDTEST_URLS = [
@@ -86,7 +94,12 @@ country_cache: dict[str, tuple[str, str]] = {}
 dns_cache: dict[str, Optional[str]] = {}
 
 _session = requests.Session()
-_session.headers.update({"User-Agent": "Mozilla/5.0", "Connection": "close"})
+_session.headers.update(
+    {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+        "Connection": "close",
+    }
+)
 _retry = Retry(total=1, backoff_factor=0.2, status_forcelist=[429, 500, 502, 503])
 _adapter = HTTPAdapter(max_retries=_retry, pool_connections=40, pool_maxsize=40)
 _session.mount("http://", _adapter)
@@ -270,7 +283,6 @@ def extract_host_port(line: str) -> Optional[tuple[str, int]]:
 
 
 def dedup_key(line: str) -> Optional[str]:
-    """Формирует ключ для отсева одинаковых серверов (игнорируя #тег и порядок query-параметров)."""
     cleaned = clean_config_line(line)
     if not cleaned:
         return None
@@ -512,24 +524,46 @@ def _stop_xray(proc, path) -> None:
             pass
 
 
-def _build_xray_proxies(socks_port: int) -> dict[str, str]:
-    """Если задан RU_EGRESS_PROXY, направляет проверочные запросы через него (имитация проверки из РФ)."""
-    if RU_EGRESS_PROXY and USE_RU_PROXY_FOR_CHECKS:
-        return {"http": RU_EGRESS_PROXY, "https": RU_EGRESS_PROXY}
-    return {
-        "http": f"socks5h://127.0.0.1:{socks_port}",
-        "https": f"socks5h://127.0.0.1:{socks_port}",
-    }
+def _probe_url(
+    url: str,
+    timeout: float,
+    expected_status: Optional[int] = None,
+    body_marker: Optional[str] = None,
+    proxies: Optional[dict[str, str]] = None,
+) -> bool:
+    """Проверяет реальный ответ сайта/сервиса, отсекая пустые заглушки и страницы блокировок."""
+    r = requests.get(url, proxies=proxies, timeout=timeout, allow_redirects=True)
+    if expected_status is not None:
+        if r.status_code != expected_status:
+            return False
+    else:
+        if not (200 <= r.status_code < 400):
+            return False
+
+    if body_marker:
+        text_sample = (r.text or "")[:16384].lower()
+        # Отсекаем типовые заглушки блокировок/провайдеров
+        if any(
+            bad in text_sample
+            for bad in ("заблокирован", "доступ ограничен", "ограничен по решению", "antizapret", "roskomsvoboda")
+        ):
+            return False
+        if body_marker.lower() not in text_sample:
+            return False
+
+    return True
 
 
-def _check_via_xray_socks(socks_port: int, url: str, timeout: float) -> bool:
-    """Делает запрос именно через локальный SOCKS5 от Xray."""
-    socks_proxies = {
-        "http": f"socks5h://127.0.0.1:{socks_port}",
-        "https": f"socks5h://127.0.0.1:{socks_port}",
-    }
-    r = requests.get(url, proxies=socks_proxies, timeout=timeout)
-    return 200 <= r.status_code < 400
+def _ru_egress_reachable() -> bool:
+    """Проверяет, доступен ли RU_EGRESS_PROXY (188.130.209.213), чтобы не зарезать все ноды при мёртвом прокси."""
+    if not RU_EGRESS_PROXY or not USE_RU_PROXY_FOR_CHECKS:
+        return False
+    proxies = {"http": RU_EGRESS_PROXY, "https": RU_EGRESS_PROXY}
+    try:
+        r = requests.get("https://www.gstatic.com/generate_204", proxies=proxies, timeout=3.0)
+        return r.status_code == 204
+    except requests.RequestException:
+        return False
 
 
 # --- Шаг 1: TCP-пинг ---
@@ -584,7 +618,7 @@ def test_and_measure_config(line: str) -> Optional[tuple[str, float]]:
         probe_ok = False
         for url in BASE_TEST_URLS:
             try:
-                if _check_via_xray_socks(socks_port, url, TIMEOUT_PER_URL):
+                if _probe_url(url, TIMEOUT_PER_URL, proxies=socks_proxies):
                     probe_ok = True
                     break
             except requests.RequestException:
@@ -611,7 +645,7 @@ def test_and_measure_config(line: str) -> Optional[tuple[str, float]]:
                     elapsed = time.perf_counter() - start
                     if downloaded >= MIN_TRANSFER_BYTES and elapsed >= 0.2:
                         mbps = (downloaded * 8.0) / (elapsed * 1_000_000.0)
-                        if 0.05 <= mbps <= MAX_SANE_SPEED_MBPS:
+                        if MIN_SPEED_MBPS <= mbps <= MAX_SANE_SPEED_MBPS:
                             speeds.append(mbps)
             except requests.RequestException:
                 continue
@@ -627,8 +661,8 @@ def test_and_measure_config(line: str) -> Optional[tuple[str, float]]:
         _stop_xray(proc, cfg)
 
 
-# --- Шаг 3: Проверка на популярных приложениях ---
-def pop_apps_check(item: tuple[str, float]) -> Optional[tuple[str, float]]:
+# --- Шаг 3: Проверка сервисов с учётом ТСПУ ---
+def pop_apps_check(item: tuple[str, float], ru_proxy_active: bool) -> Optional[tuple[str, float]]:
     line, spd = item
     hp = extract_host_port(line)
     if not hp:
@@ -648,11 +682,22 @@ def pop_apps_check(item: tuple[str, float]) -> Optional[tuple[str, float]]:
         if not wait_for_port(socks_port):
             return None
 
+        socks_proxies = {
+            "http": f"socks5h://127.0.0.1:{socks_port}",
+            "https": f"socks5h://127.0.0.1:{socks_port}",
+        }
+        ru_proxies = {"http": RU_EGRESS_PROXY, "https": RU_EGRESS_PROXY} if ru_proxy_active else None
+
         app_hits = 0
-        for _, url in POP_APP_URLS:
+        for _, url, exp_status, marker in POP_APP_CHECKS:
             try:
-                if _check_via_xray_socks(socks_port, url, POP_APP_TIMEOUT):
-                    app_hits += 1
+                # 1) Проверяем через сам VPN-конфиг (Xray)
+                if not _probe_url(url, POP_APP_TIMEOUT, exp_status, marker, proxies=socks_proxies):
+                    continue
+                # 2) Если доступен российский прокси 188.130.209.213 — сверяем доступность со стороны РФ
+                if ru_proxies and not _probe_url(url, POP_APP_TIMEOUT, exp_status, marker, proxies=ru_proxies):
+                    continue
+                app_hits += 1
             except requests.RequestException:
                 continue
 
@@ -668,7 +713,6 @@ def pop_apps_check(item: tuple[str, float]) -> Optional[tuple[str, float]]:
 
 
 def _extract_configs_from_bytes(raw: bytes, url_hint: str = "") -> list[str]:
-    """Извлекает ссылки конфигов из обычного текста, base64 или .zip-архива."""
     found_lines: list[str] = []
 
     if raw[:2] == b"PK" or url_hint.lower().endswith(".zip"):
@@ -704,7 +748,6 @@ def _extract_configs_from_bytes(raw: bytes, url_hint: str = "") -> list[str]:
 
 
 def fetch_configs_from_source(url: str) -> list[str]:
-    """Скачивает источник (включая файлы/подписки/архивы) и возвращает уникальные конфиги."""
     proxies = {"http": RU_EGRESS_PROXY, "https": RU_EGRESS_PROXY} if RU_EGRESS_PROXY else None
     raw_bytes = b""
     try:
@@ -719,7 +762,16 @@ def fetch_configs_from_source(url: str) -> list[str]:
                         break
                 raw_bytes = b"".join(content)
     except requests.RequestException:
-        return []
+        # Если прокси на 188.130.209.213 недоступен при скачивании списка — пробуем напрямую
+        if proxies:
+            try:
+                with _session.get(url, timeout=(4, 10), stream=True) as r:
+                    if r.status_code == 200:
+                        raw_bytes = b"".join(r.iter_content(chunk_size=65536))
+            except requests.RequestException:
+                return []
+        else:
+            return []
 
     if not raw_bytes:
         return []
@@ -840,6 +892,10 @@ def main() -> None:
     load_blacklist()
     log(f"Чёрный список: {len(blacklist_dict)}")
 
+    ru_proxy_active = _ru_egress_reachable()
+    if RU_EGRESS_PROXY:
+        log(f"RU прокси ({RU_EGRESS_PROXY}): {'активен' if ru_proxy_active else 'недоступен'}")
+
     configs = fetch_all_configs_dedup()
     if MAX_CANDIDATES > 0 and len(configs) > MAX_CANDIDATES:
         random.shuffle(configs)
@@ -896,14 +952,14 @@ def main() -> None:
         save_blacklist()
         return
 
-    app_names = ", ".join(name for name, _ in POP_APP_URLS)
+    app_names = ", ".join(name for name, _, _, _ in POP_APP_CHECKS)
     log(
-        f"Шаг 3/3: Проверка на популярных сервисах ({app_names}) "
-        f"в {THIRD_CHECK_WORKERS} потоках (нужно >= {MIN_POP_APP_HITS}/{len(POP_APP_URLS)})..."
+        f"Шаг 3/3: Проверка сервисов ({app_names}) "
+        f"в {THIRD_CHECK_WORKERS} потоках (нужно >= {MIN_POP_APP_HITS}/{len(POP_APP_CHECKS)})..."
     )
     checked: list[tuple[str, float]] = []
     with ThreadPoolExecutor(max_workers=THIRD_CHECK_WORKERS) as ex:
-        futures = {ex.submit(pop_apps_check, item): item for item in measured}
+        futures = {ex.submit(pop_apps_check, item, ru_proxy_active): item for item in measured}
         done_apps = 0
         for future in as_completed(futures):
             done_apps += 1
