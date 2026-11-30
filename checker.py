@@ -47,20 +47,23 @@ BLACKLIST_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "black
 TAG_HANDLE = "@qw1lsVPN"
 BLACKLIST_AGE_LIMIT = int(os.getenv("BLACKLIST_AGE_LIMIT", str(45 * 60)))
 
-# Максимально строгие пороги отбора
+# Пороги отбора по шагам
 TIMEOUT_PER_URL = float(os.getenv("TIMEOUT_PER_URL", "3.5"))
 POP_APP_TIMEOUT = float(os.getenv("POP_APP_TIMEOUT", "4.0"))
+STABILITY_TIMEOUT = float(os.getenv("STABILITY_TIMEOUT", "3.5"))
+MAX_STABILITY_RTT_MS = float(os.getenv("MAX_STABILITY_RTT_MS", "1200.0"))
 MAX_TCP_PING_MS = float(os.getenv("MAX_TCP_PING_MS", "450"))
 TCP_PING_TIMEOUT = MAX_TCP_PING_MS / 1000.0
 SPEEDTEST_TIMEOUT = float(os.getenv("SPEEDTEST_TIMEOUT", "4.5"))
 MIN_SPEED_MBPS = float(os.getenv("MIN_SPEED_MBPS", "2.5"))
 MAX_SANE_SPEED_MBPS = float(os.getenv("MAX_SANE_SPEED_MBPS", "1000.0"))
-MIN_TRANSFER_BYTES = int(os.getenv("MIN_TRANSFER_BYTES", "524288"))  # минимум 512 KB
-MIN_POP_APP_HITS = int(os.getenv("MIN_POP_APP_HITS", "5"))  # минимум 5 из 6 популярных сервисов
+MIN_TRANSFER_BYTES = int(os.getenv("MIN_TRANSFER_BYTES", "524288"))
+MIN_POP_APP_HITS = int(os.getenv("MIN_POP_APP_HITS", "5"))
 
 PING_WORKERS = int(os.getenv("PING_WORKERS", "100"))
 MAX_WORKERS = int(os.getenv("MAX_WORKERS", "28"))
 THIRD_CHECK_WORKERS = int(os.getenv("THIRD_CHECK_WORKERS", "20"))
+FOURTH_CHECK_WORKERS = int(os.getenv("FOURTH_CHECK_WORKERS", "16"))
 FETCH_WORKERS = int(os.getenv("FETCH_WORKERS", "10"))
 XRAY_STARTUP_TIMEOUT = 2.0
 
@@ -72,7 +75,6 @@ BASE_TEST_URLS = [
     "https://cp.cloudflare.com/generate_204",
 ]
 
-# 6 популярных площадок: Cloudflare, TikTok, Gemini, YouTube, Telegram, Instagram
 POP_APP_CHECKS = [
     ("Cloudflare", "https://cp.cloudflare.com/generate_204", 204, None),
     ("TikTok", "https://www.tiktok.com", 200, "tiktok"),
@@ -80,6 +82,11 @@ POP_APP_CHECKS = [
     ("YouTube", "https://www.youtube.com/generate_204", 204, None),
     ("Telegram", "https://telegram.org", 200, "telegram"),
     ("Instagram", "https://www.instagram.com", 200, "instagram"),
+]
+
+STABILITY_URLS = [
+    "https://cp.cloudflare.com/generate_204",
+    "https://www.youtube.com/generate_204",
 ]
 
 SPEEDTEST_URLS = [
@@ -648,6 +655,7 @@ def _ru_egress_reachable() -> bool:
         return False
 
 
+# --- Шаг 1: TCP-пинг ---
 def quick_reachability_check(line: str) -> Optional[str]:
     original = line.strip()
     hp = extract_host_port(original)
@@ -665,6 +673,7 @@ def quick_reachability_check(line: str) -> Optional[str]:
     return original
 
 
+# --- Шаг 2: Xray-тест и замер скорости ---
 def test_and_measure_config(line: str) -> Optional[tuple[str, float]]:
     original = line.strip()
     hp = extract_host_port(original)
@@ -742,6 +751,7 @@ def test_and_measure_config(line: str) -> Optional[tuple[str, float]]:
         _stop_xray(proc, cfg)
 
 
+# --- Шаг 3: Проверка популярных сервисов ---
 def pop_apps_check(item: tuple[str, float], ru_proxy_active: bool) -> Optional[tuple[str, float]]:
     line, spd = item
     hp = extract_host_port(line)
@@ -789,6 +799,63 @@ def pop_apps_check(item: tuple[str, float], ru_proxy_active: bool) -> Optional[t
 
         return line, spd
     except Exception:
+        return None
+    finally:
+        _stop_xray(proc, cfg)
+
+
+# --- Шаг 4: Повторный тест стабильности и задержки ---
+def stability_check_4th_step(item: tuple[str, float]) -> Optional[tuple[str, float]]:
+    line, spd = item
+    hp = extract_host_port(line)
+    if not hp:
+        return None
+    host, port = hp
+
+    outbound = _line_to_outbound(line)
+    if not outbound:
+        return None
+
+    socks_port = get_free_port()
+    proc, cfg = _spawn_xray(outbound, socks_port)
+    if not proc:
+        return None
+
+    try:
+        if not wait_for_port(socks_port):
+            add_to_blacklist_local(host, port)
+            return None
+
+        socks_proxies = {
+            "http": f"socks5h://127.0.0.1:{socks_port}",
+            "https": f"socks5h://127.0.0.1:{socks_port}",
+        }
+
+        rtts: list[float] = []
+        # Два контрольных цикла с паузой, чтобы отловить нестабильные и рвущиеся соединения
+        for round_idx in range(2):
+            if round_idx > 0:
+                time.sleep(0.25)
+            for url in STABILITY_URLS:
+                try:
+                    start = time.perf_counter()
+                    r = requests.get(url, proxies=socks_proxies, timeout=STABILITY_TIMEOUT)
+                    if not (200 <= r.status_code < 400):
+                        add_to_blacklist_local(host, port)
+                        return None
+                    rtt_ms = (time.perf_counter() - start) * 1000.0
+                    rtts.append(rtt_ms)
+                except requests.RequestException:
+                    add_to_blacklist_local(host, port)
+                    return None
+
+        if not rtts or statistics.mean(rtts) > MAX_STABILITY_RTT_MS:
+            add_to_blacklist_local(host, port)
+            return None
+
+        return line, spd
+    except Exception:
+        add_to_blacklist_local(host, port)
         return None
     finally:
         _stop_xray(proc, cfg)
@@ -987,7 +1054,7 @@ def main() -> None:
         log(f"Проверяем все {len(configs)} уникальных конфигов.")
 
     total = len(configs)
-    log(f"Шаг 1/3: TCP-пинг ({PING_WORKERS} потоков, лимит {MAX_TCP_PING_MS} мс) для {total} конфигов...")
+    log(f"Шаг 1/4: TCP-пинг ({PING_WORKERS} потоков, лимит {MAX_TCP_PING_MS} мс) для {total} конфигов...")
 
     alive = []
     with ThreadPoolExecutor(max_workers=PING_WORKERS) as ex:
@@ -1007,7 +1074,7 @@ def main() -> None:
         save_blacklist()
         return
 
-    log(f"Шаг 2/3: Xray-тест и скорость >= {MIN_SPEED_MBPS} Mbps ({len(alive)} конфигов, {MAX_WORKERS} потоков)...")
+    log(f"Шаг 2/4: Xray-тест и скорость >= {MIN_SPEED_MBPS} Mbps ({len(alive)} конфигов, {MAX_WORKERS} потоков)...")
     measured: list[tuple[str, float]] = []
     with ThreadPoolExecutor(max_workers=MAX_WORKERS) as ex:
         futures = {ex.submit(test_and_measure_config, c): c for c in alive}
@@ -1035,10 +1102,10 @@ def main() -> None:
 
     app_names = ", ".join(name for name, _, _, _ in POP_APP_CHECKS)
     log(
-        f"Шаг 3/3: Жёсткая проверка сервисов ({app_names}) "
+        f"Шаг 3/4: Проверка сервисов ({app_names}) "
         f"в {THIRD_CHECK_WORKERS} потоках (нужно >= {MIN_POP_APP_HITS}/{len(POP_APP_CHECKS)})..."
     )
-    checked: list[tuple[str, float]] = []
+    checked_apps: list[tuple[str, float]] = []
     with ThreadPoolExecutor(max_workers=THIRD_CHECK_WORKERS) as ex:
         futures = {ex.submit(pop_apps_check, item, ru_proxy_active): item for item in measured}
         done_apps = 0
@@ -1049,14 +1116,43 @@ def main() -> None:
             except Exception:
                 res = None
             if res:
-                checked.append(res)
+                checked_apps.append(res)
             if done_apps % 50 == 0 or done_apps == len(measured):
-                log(f"  шаг 3 (приложения): {done_apps}/{len(measured)}, прошло: {len(checked)}")
+                log(f"  шаг 3 (приложения): {done_apps}/{len(measured)}, прошло: {len(checked_apps)}")
+
+    if not checked_apps:
+        save_blacklist()
+        log("Ни один сервер не прошёл шаг 3 — файл не перезаписан.")
+        return
+
+    if not time_left(started_at):
+        log("Лимит времени перед шагом 4.")
+        save_blacklist()
+        return
+
+    log(
+        f"Шаг 4/4: Контроль стабильности и RTT <= {MAX_STABILITY_RTT_MS:.0f} мс "
+        f"({len(checked_apps)} конфигов, {FOURTH_CHECK_WORKERS} потоков)..."
+    )
+    checked: list[tuple[str, float]] = []
+    with ThreadPoolExecutor(max_workers=FOURTH_CHECK_WORKERS) as ex:
+        futures = {ex.submit(stability_check_4th_step, item): item for item in checked_apps}
+        done_stab = 0
+        for future in as_completed(futures):
+            done_stab += 1
+            try:
+                res = future.result()
+            except Exception:
+                res = None
+            if res:
+                checked.append(res)
+            if done_stab % 25 == 0 or done_stab == len(checked_apps):
+                log(f"  шаг 4 (стабильность): {done_stab}/{len(checked_apps)}, прошло: {len(checked)}")
 
     save_blacklist()
 
     if not checked:
-        log("Ни один сервер не прошёл проверку — файл не перезаписан.")
+        log("Ни один сервер не прошёл шаг 4 — файл не перезаписан.")
         return
 
     hosts = [hp[0] for line, _ in checked if (hp := extract_host_port(line))]
