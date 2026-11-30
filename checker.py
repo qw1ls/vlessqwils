@@ -47,11 +47,9 @@ BLACKLIST_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "black
 TAG_HANDLE = "@qw1lsVPN"
 BLACKLIST_AGE_LIMIT = int(os.getenv("BLACKLIST_AGE_LIMIT", str(45 * 60)))
 
-# Пороги отбора по шагам
 TIMEOUT_PER_URL = float(os.getenv("TIMEOUT_PER_URL", "3.5"))
 POP_APP_TIMEOUT = float(os.getenv("POP_APP_TIMEOUT", "4.0"))
-STABILITY_TIMEOUT = float(os.getenv("STABILITY_TIMEOUT", "3.5"))
-MAX_STABILITY_RTT_MS = float(os.getenv("MAX_STABILITY_RTT_MS", "1200.0"))
+TSPU_CHECK_TIMEOUT = float(os.getenv("TSPU_CHECK_TIMEOUT", "4.0"))
 MAX_TCP_PING_MS = float(os.getenv("MAX_TCP_PING_MS", "450"))
 TCP_PING_TIMEOUT = MAX_TCP_PING_MS / 1000.0
 SPEEDTEST_TIMEOUT = float(os.getenv("SPEEDTEST_TIMEOUT", "4.5"))
@@ -59,6 +57,7 @@ MIN_SPEED_MBPS = float(os.getenv("MIN_SPEED_MBPS", "2.5"))
 MAX_SANE_SPEED_MBPS = float(os.getenv("MAX_SANE_SPEED_MBPS", "1000.0"))
 MIN_TRANSFER_BYTES = int(os.getenv("MIN_TRANSFER_BYTES", "524288"))
 MIN_POP_APP_HITS = int(os.getenv("MIN_POP_APP_HITS", "5"))
+MIN_TSPU_HITS = int(os.getenv("MIN_TSPU_HITS", "3"))
 
 PING_WORKERS = int(os.getenv("PING_WORKERS", "100"))
 MAX_WORKERS = int(os.getenv("MAX_WORKERS", "28"))
@@ -84,9 +83,12 @@ POP_APP_CHECKS = [
     ("Instagram", "https://www.instagram.com", 200, "instagram"),
 ]
 
-STABILITY_URLS = [
-    "https://cp.cloudflare.com/generate_204",
-    "https://www.youtube.com/generate_204",
+# Контрольные точки для проверки обхода ТСПУ и блокировок
+TSPU_CHECKS = [
+    ("YouTube", "https://www.youtube.com/generate_204", 204, None),
+    ("Discord", "https://discord.com", 200, "discord"),
+    ("Telegram", "https://t.me/s/durov", 200, "telegram"),
+    ("Cloudflare", "https://1.1.1.1/cdn-cgi/trace", 200, "loc="),
 ]
 
 SPEEDTEST_URLS = [
@@ -101,6 +103,7 @@ checkhost_cache: dict[str, bool] = {}
 checkhost_lock = Lock()
 ru_nodes_cache: Optional[list[str]] = None
 country_cache: dict[str, tuple[str, str]] = {}
+country_lock = Lock()
 dns_cache: dict[str, Optional[str]] = {}
 
 _session = requests.Session()
@@ -169,12 +172,14 @@ def _parse_freeipapi(d: dict):
     return None
 
 
-def get_country(host: str) -> tuple[str, str]:
-    ip = resolve_host(host) or host
+def get_country_by_ip_or_host(target: str) -> tuple[str, str]:
+    """Определяет страну по реальному выходному IP или хосту."""
+    ip = resolve_host(target) or target
     if not ip:
         return "Unknown", ""
-    if ip in country_cache:
-        return country_cache[ip]
+    with country_lock:
+        if ip in country_cache:
+            return country_cache[ip]
 
     providers = [
         (f"http://ip-api.com/json/{ip}?fields=status,country,countryCode", _parse_ipapi_com),
@@ -188,23 +193,55 @@ def get_country(host: str) -> tuple[str, str]:
             if r.status_code == 200:
                 res = parser(r.json())
                 if res and res[1]:
-                    country_cache[ip] = res
+                    with country_lock:
+                        country_cache[ip] = res
                     return res
         except Exception:
             continue
 
     res = ("Unknown", "")
-    country_cache[ip] = res
+    with country_lock:
+        country_cache[ip] = res
     return res
 
 
-def prefetch_countries_batch(hosts: list[str]) -> None:
-    unique_hosts = list({h for h in hosts if h})
-    if not unique_hosts:
-        return
-    log(f"Определение локаций ({len(unique_hosts)} серверов)...")
-    with ThreadPoolExecutor(max_workers=20) as ex:
-        list(ex.map(get_country, unique_hosts))
+def detect_exit_location(line: str) -> tuple[str, str]:
+    """Поднимает Xray и смотрит реальный выходной IP (Exit IP), чтобы страна совпадала с реальным выходом."""
+    hp = extract_host_port(line)
+    fallback_host = hp[0] if hp else ""
+    outbound = _line_to_outbound(line)
+    if not outbound:
+        return get_country_by_ip_or_host(fallback_host)
+
+    socks_port = get_free_port()
+    proc, cfg = _spawn_xray(outbound, socks_port)
+    if not proc:
+        return get_country_by_ip_or_host(fallback_host)
+
+    exit_ip: Optional[str] = None
+    try:
+        if wait_for_port(socks_port):
+            socks_proxies = {
+                "http": f"socks5h://127.0.0.1:{socks_port}",
+                "https": f"socks5h://127.0.0.1:{socks_port}",
+            }
+            for ip_url in ("https://api.ipify.org", "https://ifconfig.me/ip", "https://icanhazip.com"):
+                try:
+                    r = requests.get(ip_url, proxies=socks_proxies, timeout=3.0)
+                    cand = (r.text or "").strip()
+                    if r.status_code == 200 and cand and len(cand) <= 64:
+                        exit_ip = cand
+                        break
+                except requests.RequestException:
+                    continue
+    finally:
+        _stop_xray(proc, cfg)
+
+    if exit_ip:
+        loc = get_country_by_ip_or_host(exit_ip)
+        if loc[1]:
+            return loc
+    return get_country_by_ip_or_host(fallback_host)
 
 
 def load_blacklist() -> None:
@@ -804,8 +841,8 @@ def pop_apps_check(item: tuple[str, float], ru_proxy_active: bool) -> Optional[t
         _stop_xray(proc, cfg)
 
 
-# --- Шаг 4: Повторный тест стабильности и задержки ---
-def stability_check_4th_step(item: tuple[str, float]) -> Optional[tuple[str, float]]:
+# --- Шаг 4: Проверка обхода ТСПУ и блокировок ---
+def tspu_bypass_check_4th_step(item: tuple[str, float], ru_proxy_active: bool) -> Optional[tuple[str, float]]:
     line, spd = item
     hp = extract_host_port(line)
     if not hp:
@@ -830,26 +867,21 @@ def stability_check_4th_step(item: tuple[str, float]) -> Optional[tuple[str, flo
             "http": f"socks5h://127.0.0.1:{socks_port}",
             "https": f"socks5h://127.0.0.1:{socks_port}",
         }
+        ru_proxies = {"http": RU_EGRESS_PROXY, "https": RU_EGRESS_PROXY} if ru_proxy_active else None
 
-        rtts: list[float] = []
-        # Два контрольных цикла с паузой, чтобы отловить нестабильные и рвущиеся соединения
-        for round_idx in range(2):
-            if round_idx > 0:
-                time.sleep(0.25)
-            for url in STABILITY_URLS:
-                try:
-                    start = time.perf_counter()
-                    r = requests.get(url, proxies=socks_proxies, timeout=STABILITY_TIMEOUT)
-                    if not (200 <= r.status_code < 400):
-                        add_to_blacklist_local(host, port)
-                        return None
-                    rtt_ms = (time.perf_counter() - start) * 1000.0
-                    rtts.append(rtt_ms)
-                except requests.RequestException:
-                    add_to_blacklist_local(host, port)
-                    return None
+        hits = 0
+        for _, url, exp_status, marker in TSPU_CHECKS:
+            try:
+                if not _probe_url(url, TSPU_CHECK_TIMEOUT, exp_status, marker, proxies=socks_proxies):
+                    continue
+                # Если активен RU-прокси (188.130.209.213), проверяем также доступность со стороны РФ
+                if ru_proxies and not _probe_url(url, TSPU_CHECK_TIMEOUT, exp_status, marker, proxies=ru_proxies):
+                    continue
+                hits += 1
+            except requests.RequestException:
+                continue
 
-        if not rtts or statistics.mean(rtts) > MAX_STABILITY_RTT_MS:
+        if hits < MIN_TSPU_HITS:
             add_to_blacklist_local(host, port)
             return None
 
@@ -1131,23 +1163,23 @@ def main() -> None:
         return
 
     log(
-        f"Шаг 4/4: Контроль стабильности и RTT <= {MAX_STABILITY_RTT_MS:.0f} мс "
-        f"({len(checked_apps)} конфигов, {FOURTH_CHECK_WORKERS} потоков)..."
+        f"Шаг 4/4: Проверка от ТСПУ и блокировок ({len(checked_apps)} конфигов, "
+        f"нужно >= {MIN_TSPU_HITS}/{len(TSPU_CHECKS)}, {FOURTH_CHECK_WORKERS} потоков)..."
     )
     checked: list[tuple[str, float]] = []
     with ThreadPoolExecutor(max_workers=FOURTH_CHECK_WORKERS) as ex:
-        futures = {ex.submit(stability_check_4th_step, item): item for item in checked_apps}
-        done_stab = 0
+        futures = {ex.submit(tspu_bypass_check_4th_step, item, ru_proxy_active): item for item in checked_apps}
+        done_tspu = 0
         for future in as_completed(futures):
-            done_stab += 1
+            done_tspu += 1
             try:
                 res = future.result()
             except Exception:
                 res = None
             if res:
                 checked.append(res)
-            if done_stab % 25 == 0 or done_stab == len(checked_apps):
-                log(f"  шаг 4 (стабильность): {done_stab}/{len(checked_apps)}, прошло: {len(checked)}")
+            if done_tspu % 25 == 0 or done_tspu == len(checked_apps):
+                log(f"  шаг 4 (ТСПУ): {done_tspu}/{len(checked_apps)}, прошло: {len(checked)}")
 
     save_blacklist()
 
@@ -1155,25 +1187,29 @@ def main() -> None:
         log("Ни один сервер не прошёл шаг 4 — файл не перезаписан.")
         return
 
-    hosts = [hp[0] for line, _ in checked if (hp := extract_host_port(line))]
-    prefetch_countries_batch(hosts)
+    # Определяем реальную локацию по выходному IP через Xray
+    located: list[tuple[float, str, str, str]] = []
+    with ThreadPoolExecutor(max_workers=12) as ex:
+        fut_map = {ex.submit(detect_exit_location, line): (line, spd) for line, spd in checked if spd >= MIN_SPEED_MBPS}
+        for fut in as_completed(fut_map):
+            line, spd = fut_map[fut]
+            try:
+                country_name, country_code = fut.result()
+            except Exception:
+                country_name, country_code = "Unknown", ""
+            if country_code in BLOCKED_COUNTRIES:
+                continue
+            flag = country_code_to_flag(country_code)
+            country_display = f"{flag} {country_name}".strip()
+            located.append((spd, country_display, line, country_display))
 
-    ranked: list[tuple[float, str, str]] = []
-    for line, spd in checked:
-        if spd < MIN_SPEED_MBPS:
-            continue
-        hp = extract_host_port(line)
-        country_name, country_code = get_country(hp[0]) if hp else ("Unknown", "")
-        if country_code in BLOCKED_COUNTRIES:
-            continue
-        flag = country_code_to_flag(country_code)
-        country_display = f"{flag} {country_name}".strip()
-        label = f"{country_display} | {spd:.1f} Mbps | {TAG_HANDLE}"
-        renamed = rename_config_with_label(line, label)
-        ranked.append((spd, country_display, renamed))
+    located.sort(key=lambda x: x[0], reverse=True)
 
-    ranked.sort(key=lambda x: x[0], reverse=True)
-    final_configs = [item[2] for item in ranked]
+    final_configs: list[str] = []
+    for idx, (spd, country_display, line, _) in enumerate(located):
+        prefix = "⚡ " if idx < 3 else ""
+        label = f"{prefix}{country_display} | {spd:.1f} Mbps | {TAG_HANDLE}"
+        final_configs.append(rename_config_with_label(line, label))
 
     if final_configs:
         headers = build_subscription_header(len(final_configs))
@@ -1184,7 +1220,7 @@ def main() -> None:
         upload_to_github_with_retry(plain_text, WORKING_OUTPUT)
         log(
             f"Готово! Серверов: {len(final_configs)} | "
-            f"Самая быстрая локация: {ranked[0][1]} ({ranked[0][0]:.1f} Mbps)"
+            f"Топ-1: {located[0][1]} ({located[0][0]:.1f} Mbps)"
         )
     else:
         log(f"Ни один сервер не прошёл порог >= {MIN_SPEED_MBPS} Mbps — файл не перезаписан.")
