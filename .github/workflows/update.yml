@@ -89,6 +89,10 @@ jobs:
           THIRD_CHECK_WORKERS: "20"
           MAX_CANDIDATES: "0"
           MAX_RUN_SECONDS: "1500"
+          FIFTH_CHECK_WORKERS: "14"
+          FIFTH_CHECK_TIMEOUT: "3.5"
+          MAX_PROBE_LATENCY_MS: "2200"
+          MIN_FIFTH_HITS: "2"
         run: python checker.py
 
       - name: Commit and push working configs
