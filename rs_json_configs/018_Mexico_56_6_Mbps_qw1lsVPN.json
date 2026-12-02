@@ -22,32 +22,24 @@
   "outbounds": [
     {
       "tag": "proxy",
-      "protocol": "vless",
+      "protocol": "vmess",
       "settings": {
         "vnext": [
           {
-            "address": "192.153.57.136",
-            "port": 443,
+            "address": "38.60.224.173",
+            "port": 32153,
             "users": [
               {
-                "id": "db5f4dc8-fd36-46f1-9927-ed6044efceb7",
-                "encryption": "none",
-                "flow": "xtls-rprx-vision"
+                "id": "5cf1f470-3f70-4589-a2a4-4657ea3a1edf",
+                "alterId": 0,
+                "security": "auto"
               }
             ]
           }
         ]
       },
       "streamSettings": {
-        "network": "tcp",
-        "security": "reality",
-        "realitySettings": {
-          "fingerprint": "firefox",
-          "serverName": "stats.vk-portal.net",
-          "publicKey": "p4Uj-M6ZjmBRb3-r-jGFamSfJTcxHSSaJhwmBGI_z1c",
-          "shortId": "b932b20c0bfd34b5",
-          "spiderX": ""
-        }
+        "network": "raw"
       }
     },
     {

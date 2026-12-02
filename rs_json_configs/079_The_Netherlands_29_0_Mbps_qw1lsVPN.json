@@ -26,25 +26,30 @@
       "settings": {
         "vnext": [
           {
-            "address": "nl2g.klen.team",
-            "port": 26630,
+            "address": "144.31.174.14",
+            "port": 2083,
             "users": [
               {
-                "id": "88139725-402d-4b06-ab1d-c47f5bf3cdb6",
-                "encryption": "none",
-                "flow": "xtls-rprx-vision"
+                "id": "b268d415-3a17-4598-b953-cf6827e57ee7",
+                "encryption": "none"
               }
             ]
           }
         ]
       },
       "streamSettings": {
-        "network": "raw",
+        "network": "ws",
         "security": "tls",
         "tlsSettings": {
-          "serverName": "nl2g.klen.team",
+          "serverName": "onecloudstream.com",
           "fingerprint": "firefox",
           "allowInsecure": false
+        },
+        "wsSettings": {
+          "path": "/vless-ws",
+          "headers": {
+            "Host": "onecloudstream.com"
+          }
         }
       }
     },

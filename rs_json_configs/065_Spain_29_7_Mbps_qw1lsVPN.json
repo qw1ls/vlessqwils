@@ -26,13 +26,12 @@
       "settings": {
         "vnext": [
           {
-            "address": "145.249.109.248",
-            "port": 443,
+            "address": "212.227.235.66",
+            "port": 2053,
             "users": [
               {
-                "id": "85efb161-05b3-4329-a061-4a9acf11cd0c",
-                "encryption": "none",
-                "flow": "xtls-rprx-vision"
+                "id": "06b21aa9-65fe-4896-b0b6-a72182e1ed8a",
+                "encryption": "none"
               }
             ]
           }
@@ -42,10 +41,10 @@
         "network": "tcp",
         "security": "reality",
         "realitySettings": {
-          "fingerprint": "firefox",
-          "serverName": "mcsp.67resserv67.info",
-          "publicKey": "gM_rANbedeIHB3Y1ltLG60xS1i2TuYt0PKgAgC1TzR4",
-          "shortId": "29455a3a790acbd0",
+          "fingerprint": "chrome",
+          "serverName": "www.apple.com",
+          "publicKey": "vXr6yPHRK6IKYGTf5sKTBAbdQg3OJWeDFemYUFYXlTU",
+          "shortId": "385366c80310403d",
           "spiderX": ""
         }
       }

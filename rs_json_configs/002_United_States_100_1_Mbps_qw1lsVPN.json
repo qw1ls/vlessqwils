@@ -26,12 +26,13 @@
       "settings": {
         "vnext": [
           {
-            "address": "51.77.217.70",
-            "port": 2053,
+            "address": "179.254.86.4",
+            "port": 443,
             "users": [
               {
-                "id": "d4ff3428-d624-4ce6-837a-713b14d3841d",
-                "encryption": "none"
+                "id": "0cfba3b9-17fb-4411-adff-d4d9d7902a70",
+                "encryption": "none",
+                "flow": "xtls-rprx-vision"
               }
             ]
           }
@@ -39,13 +40,11 @@
       },
       "streamSettings": {
         "network": "tcp",
-        "security": "reality",
-        "realitySettings": {
+        "security": "tls",
+        "tlsSettings": {
+          "serverName": "us.point.cookie-line.cc",
           "fingerprint": "firefox",
-          "serverName": "www.cloudflare.com",
-          "publicKey": "ekzDelSQeyL_mkDLybS2AbFV4Iw5zA632HfEmAUnSHA",
-          "shortId": "a20cbc598110b179",
-          "spiderX": ""
+          "allowInsecure": false
         }
       }
     },

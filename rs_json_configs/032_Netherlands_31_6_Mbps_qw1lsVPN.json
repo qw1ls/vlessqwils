@@ -26,11 +26,11 @@
       "settings": {
         "vnext": [
           {
-            "address": "194.147.88.91",
-            "port": 20116,
+            "address": "n3.fernstatic.com",
+            "port": 9443,
             "users": [
               {
-                "id": "cc84e386-b814-4cc8-bef1-a0732da9a6b3",
+                "id": "ad295072-0049-4981-a9aa-6314c43e87e5",
                 "encryption": "none",
                 "flow": "xtls-rprx-vision"
               }
@@ -39,13 +39,13 @@
         ]
       },
       "streamSettings": {
-        "network": "raw",
+        "network": "tcp",
         "security": "reality",
         "realitySettings": {
-          "fingerprint": "edge",
-          "serverName": "betmenvpn.store",
-          "publicKey": "vKicZlVpd7651wM2KZDhGiltH0Hip9US32q83VQYMiA",
-          "shortId": "c8ac2d3510a3907b",
+          "fingerprint": "firefox",
+          "serverName": "n3.fernstatic.com",
+          "publicKey": "LGj0rJ5R28CbD24VRc5nCpNg-2EMU85fmUZNdrZ6CWI",
+          "shortId": "bc7b676b8ed7b300",
           "spiderX": ""
         }
       }

@@ -26,11 +26,11 @@
       "settings": {
         "vnext": [
           {
-            "address": "kala.bestsellers1.site",
+            "address": "179e8ft.us3.h1clayd.click",
             "port": 443,
             "users": [
               {
-                "id": "56b7fb67-aae8-435d-9fb1-545dcfb2fb7e",
+                "id": "89424034-d8de-4173-98b6-ef0a85b8c98f",
                 "encryption": "none"
               }
             ]
@@ -38,32 +38,14 @@
         ]
       },
       "streamSettings": {
-        "network": "xhttp",
-        "security": "tls",
-        "tlsSettings": {
-          "serverName": "kala.bestsellers1.site",
+        "network": "tcp",
+        "security": "reality",
+        "realitySettings": {
           "fingerprint": "chrome",
-          "allowInsecure": false
-        },
-        "xhttpSettings": {
-          "path": "/Meh?di=443",
-          "host": "kala.bestsellers1.site",
-          "mode": "auto",
-          "extra": {
-            "scMaxBufferedPosts": 30,
-            "scMaxEachPostBytes": "1000000",
-            "scStreamUpServerSecs": "20-80",
-            "xPaddingBytes": "100-1000",
-            "scMinPostsIntervalMs": "30",
-            "xmux": {
-              "maxConcurrency": "16-32",
-              "maxConnections": 0,
-              "cMaxReuseTimes": 0,
-              "hMaxRequestTimes": "600-900",
-              "hMaxReusableSecs": "1800-3000",
-              "hKeepAlivePeriod": 0
-            }
-          }
+          "serverName": "179e8ft.us3.h1clayd.click",
+          "publicKey": "RH8zY6GSVhUlK6Syor-YAuSEzXHsat_8qjjFU9Bj_Bo",
+          "shortId": "124d6c010d03e1af",
+          "spiderX": "/"
         }
       }
     },

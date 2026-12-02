@@ -26,11 +26,11 @@
       "settings": {
         "vnext": [
           {
-            "address": "85.10.147.85",
+            "address": "207.244.243.12",
             "port": 443,
             "users": [
               {
-                "id": "159f66ab-622a-4760-9b41-3e4b6be8736f",
+                "id": "a33f9fb8-51bb-46d0-8d3a-6b54fdc15943",
                 "encryption": "none",
                 "flow": "xtls-rprx-vision"
               }
@@ -42,10 +42,10 @@
         "network": "tcp",
         "security": "reality",
         "realitySettings": {
-          "fingerprint": "firefox",
-          "serverName": "vk.ru",
-          "publicKey": "0fJjHaM598JLiE4O9esOI71L2kbend4mid_FxgVEfmA",
-          "shortId": "7c41e6ab7c162a95",
+          "fingerprint": "chrome",
+          "serverName": "www.cloudflare.com",
+          "publicKey": "7pnL_m6XftDfRH5Lue-2zI1a0XWg-xcQd5F8m5lqChg",
+          "shortId": "d5f348390b201e86",
           "spiderX": ""
         }
       }

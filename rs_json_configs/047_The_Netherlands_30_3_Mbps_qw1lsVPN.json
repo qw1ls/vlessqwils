@@ -26,11 +26,11 @@
       "settings": {
         "vnext": [
           {
-            "address": "45.145.40.186",
-            "port": 20443,
+            "address": "94.183.164.102",
+            "port": 443,
             "users": [
               {
-                "id": "73fb9fc0-c57f-432a-8c4d-d3e4346cf3b4",
+                "id": "d877a184-6254-49b6-937a-9547fb2671c8",
                 "encryption": "none",
                 "flow": "xtls-rprx-vision"
               }
@@ -39,14 +39,12 @@
         ]
       },
       "streamSettings": {
-        "network": "raw",
-        "security": "reality",
-        "realitySettings": {
-          "fingerprint": "firefox",
-          "serverName": "de14s.maxleshax.icu",
-          "publicKey": "vZ22ThhkpXUd5-tY-v5TTrouLHjgYYmeQgqeLt7HRz0",
-          "shortId": "",
-          "spiderX": ""
+        "network": "tcp",
+        "security": "tls",
+        "tlsSettings": {
+          "serverName": "elzen.silalink.sbs",
+          "fingerprint": "edge",
+          "allowInsecure": false
         }
       }
     },

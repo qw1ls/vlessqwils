@@ -26,32 +26,27 @@
       "settings": {
         "vnext": [
           {
-            "address": "demsnp.welnax.ir",
-            "port": 2087,
+            "address": "201.58.180.66",
+            "port": 443,
             "users": [
               {
-                "id": "235a314a-d480-520e-fcd2-9820cc7b57b9",
-                "encryption": "none"
+                "id": "e894c08a-fecc-46f5-bf03-c95d0274c79d",
+                "encryption": "none",
+                "flow": "xtls-rprx-vision"
               }
             ]
           }
         ]
       },
       "streamSettings": {
-        "network": "xhttp",
-        "security": "tls",
-        "tlsSettings": {
-          "serverName": "demsnp.welnax.ir",
-          "fingerprint": "chrome",
-          "allowInsecure": false
-        },
-        "xhttpSettings": {
-          "path": "/945746c7d0",
-          "host": "demsnp.welnax.ir",
-          "mode": "auto",
-          "extra": {
-            "xPaddingBytes": "100-1000"
-          }
+        "network": "tcp",
+        "security": "reality",
+        "realitySettings": {
+          "fingerprint": "firefox",
+          "serverName": "lesson3.schoolpizorbz.xyz",
+          "publicKey": "U67AbvM_nYpujvh-oLUAr1uBWOCiAMc_gQ6kcI7Lw1M",
+          "shortId": "fda0df7561508080",
+          "spiderX": ""
         }
       }
     },

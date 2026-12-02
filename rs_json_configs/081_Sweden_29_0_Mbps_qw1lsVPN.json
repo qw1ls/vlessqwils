@@ -26,27 +26,31 @@
       "settings": {
         "vnext": [
           {
-            "address": "50.7.154.84",
+            "address": "panel.hoseinaz.ir",
             "port": 443,
             "users": [
               {
-                "id": "12df671d-90e8-42bc-819f-e96ccf1bbe26",
-                "encryption": "none",
-                "flow": "xtls-rprx-vision"
+                "id": "3047868f-87ec-4b25-9ad9-e4f1ea103033",
+                "encryption": "none"
               }
             ]
           }
         ]
       },
       "streamSettings": {
-        "network": "tcp",
+        "network": "xhttp",
         "security": "reality",
         "realitySettings": {
-          "fingerprint": "firefox",
-          "serverName": "api.mediasvyaz.cc",
-          "publicKey": "r5WB5FnSCt4eeBC1FJMfkWHbzsMuabo0Rc6wuAhlZUs",
-          "shortId": "a8",
+          "fingerprint": "chrome",
+          "serverName": "staticview.microsoft.com",
+          "publicKey": "8C9qXUL6bvK3i-MiPo9FnmP0YO6TYhjfSRfU808g9HE",
+          "shortId": "6d",
           "spiderX": ""
+        },
+        "xhttpSettings": {
+          "path": "/shop",
+          "host": "panel.hoseinaz.ir",
+          "mode": "packet-up"
         }
       }
     },

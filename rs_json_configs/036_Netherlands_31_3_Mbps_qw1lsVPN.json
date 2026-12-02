@@ -26,31 +26,27 @@
       "settings": {
         "vnext": [
           {
-            "address": "3f36efx.us3.h1clayd.click",
-            "port": 443,
+            "address": "31.59.117.196",
+            "port": 9443,
             "users": [
               {
-                "id": "89424034-d8de-4173-98b6-ef0a85b8c98f",
-                "encryption": "none"
+                "id": "ad295072-0049-4981-a9aa-6314c43e87e5",
+                "encryption": "none",
+                "flow": "xtls-rprx-vision"
               }
             ]
           }
         ]
       },
       "streamSettings": {
-        "network": "xhttp",
+        "network": "tcp",
         "security": "reality",
         "realitySettings": {
           "fingerprint": "firefox",
-          "serverName": "3f36efx.us3.h1clayd.click",
-          "publicKey": "MZ4gU15YKDBw7SFEdhkuyBuG4I6J_EM6Mcbb0o-mbUA",
-          "shortId": "0b503d1293abba47",
-          "spiderX": "/"
-        },
-        "xhttpSettings": {
-          "path": "/7fb870625004",
-          "host": "3f36efx.us3.h1clayd.click",
-          "mode": "auto"
+          "serverName": "n3.fernstatic.com",
+          "publicKey": "LGj0rJ5R28CbD24VRc5nCpNg-2EMU85fmUZNdrZ6CWI",
+          "shortId": "bc7b676b8ed7b300",
+          "spiderX": ""
         }
       }
     },

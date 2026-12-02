@@ -22,34 +22,30 @@
   "outbounds": [
     {
       "tag": "proxy",
-      "protocol": "vmess",
+      "protocol": "vless",
       "settings": {
         "vnext": [
           {
-            "address": "169.197.141.159",
+            "address": "176.100.36.188",
             "port": 443,
             "users": [
               {
-                "id": "ee716238-0808-4db5-a6be-145dab475114",
-                "alterId": 0,
-                "security": "auto"
+                "id": "e5827b6d-aa77-4ab8-a670-24193cfd1ec5",
+                "encryption": "none"
               }
             ]
           }
         ]
       },
       "streamSettings": {
-        "network": "ws",
-        "security": "tls",
-        "tlsSettings": {
-          "serverName": "avgobeat.org",
-          "allowInsecure": false
-        },
-        "wsSettings": {
-          "path": "/linkvws",
-          "headers": {
-            "Host": "avgobeat.org"
-          }
+        "network": "tcp",
+        "security": "reality",
+        "realitySettings": {
+          "fingerprint": "firefox",
+          "serverName": "graff.cosmograff.com",
+          "publicKey": "K41mxSIT1WcM8QEiZQxs7n_qOroaPucFMHamzWICKVQ",
+          "shortId": "",
+          "spiderX": ""
         }
       }
     },

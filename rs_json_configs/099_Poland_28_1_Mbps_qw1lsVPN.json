@@ -26,11 +26,11 @@
       "settings": {
         "vnext": [
           {
-            "address": "153.56.230.103",
+            "address": "177.202.76.30",
             "port": 443,
             "users": [
               {
-                "id": "51336c91-6251-43a9-a479-f703ddebe1fc",
+                "id": "e894c08a-fecc-46f5-bf03-c95d0274c79d",
                 "encryption": "none",
                 "flow": "xtls-rprx-vision"
               }
@@ -43,9 +43,9 @@
         "security": "reality",
         "realitySettings": {
           "fingerprint": "firefox",
-          "serverName": "suboard.net",
-          "publicKey": "uNCjQ0dM09BDmtjOBlRHrBcBCAjwvGAJgLsomGIJEkA",
-          "shortId": "f802aa74",
+          "serverName": "lesson14.schoolpizorbz.xyz",
+          "publicKey": "G465rpA3czwxSTrjkcl0KK6HohO5G8do2MxjcRbULSA",
+          "shortId": "d52f9a703c9bf2d9",
           "spiderX": ""
         }
       }
