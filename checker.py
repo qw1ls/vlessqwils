@@ -46,6 +46,7 @@ WORKING_OUTPUT = os.getenv("OUTPUT_FILE", "working_configs.txt").strip()
 RS_JSON_DIR = os.getenv("RS_JSON_DIR", "rs_json_configs").strip()
 RS_DOMAINS_FILE = os.getenv("RS_DOMAINS_FILE", "rs_whitelist_domains.txt").strip()
 RS_RULES_FILE = os.getenv("RS_RULES_FILE", "rs_routing_rules.json").strip()
+RS_BUNDLE_FILE = os.getenv("RS_BUNDLE_FILE", os.path.join(RS_JSON_DIR, "all_rs_configs.json")).strip()
 MAX_RS_SERVERS = int(os.getenv("MAX_RS_SERVERS", "100"))
 BLACKLIST_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "blacklist_local.txt")
 
@@ -1284,7 +1285,7 @@ def rename_config_with_label(line: str, label: str, rs_whitelist: bool = False) 
 def save_rs_whitelist_artifacts(
     rs_items: list[tuple[str, str, float]],
     whitelist_domains: list[str],
-) -> int:
+) -> tuple[int, str]:
     domain_entries = build_whitelist_domains_list(whitelist_domains)
 
     with open(RS_DOMAINS_FILE, "w", encoding="utf-8") as f:
@@ -1313,16 +1314,42 @@ def save_rs_whitelist_artifacts(
                 pass
 
     saved = 0
-    for idx, (line, label, _) in enumerate(rs_items[:MAX_RS_SERVERS], 1):
+    bundled_configs: list[dict] = []
+
+    for idx, (line, label, spd) in enumerate(rs_items[:MAX_RS_SERVERS], 1):
         xray_cfg = build_xray_config_with_whitelist(line, whitelist_domains)
         if not xray_cfg:
             continue
+        config_name = f"#{idx:03d} {label}"
+        xray_cfg["remarks"] = config_name
+
         safe_name = re.sub(r"[^a-zA-Z0-9_-]+", "_", label).strip("_")[:40] or "server"
         out_path = os.path.join(RS_JSON_DIR, f"{idx:03d}_{safe_name}.json")
         with open(out_path, "w", encoding="utf-8") as f:
             json.dump(xray_cfg, f, ensure_ascii=False, indent=2)
+
+        bundled_configs.append(
+            {
+                "index": idx,
+                "name": config_name,
+                "label": label,
+                "speed_mbps": spd,
+                "source_link": clean_config_line(line),
+                "config": xray_cfg,
+            }
+        )
         saved += 1
-    return saved
+
+    bundle_payload = {
+        "updated_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        "total": len(bundled_configs),
+        "whitelist_domains_count": len(domain_entries),
+        "configs": bundled_configs,
+    }
+    with open(RS_BUNDLE_FILE, "w", encoding="utf-8") as f:
+        json.dump(bundle_payload, f, ensure_ascii=False, indent=2)
+
+    return saved, RS_BUNDLE_FILE
 
 
 def upload_to_github_with_retry(content: str, file_path: str) -> bool:
@@ -1551,9 +1578,10 @@ def main() -> None:
             rs_items_for_json.append((line, label, spd))
 
     if final_configs:
-        saved_json_count = save_rs_whitelist_artifacts(rs_items_for_json, whitelist_domains)
+        saved_json_count, bundle_path = save_rs_whitelist_artifacts(rs_items_for_json, whitelist_domains)
         log(
             f"Сохранено РС JSON-конфигов: {saved_json_count} | "
+            f"Общий файл: {bundle_path} | "
             f"Доменов в белом списке: {len(whitelist_domains)} ({RS_DOMAINS_FILE}, {RS_RULES_FILE})"
         )
 
