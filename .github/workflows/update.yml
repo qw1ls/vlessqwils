@@ -81,27 +81,35 @@ jobs:
           MAX_TCP_PING_MS: "500"
           TIMEOUT_PER_URL: "3.5"
           POP_APP_TIMEOUT: "4.0"
+          TSPU_CHECK_TIMEOUT: "3.5"
+          MAX_TSPU_LATENCY_MS: "1800"
+          FIFTH_CHECK_TIMEOUT: "3.0"
+          MAX_PROBE_LATENCY_MS: "1500"
           SPEEDTEST_TIMEOUT: "4.5"
           MIN_SPEED_MBPS: "2.0"
-          MIN_POP_APP_HITS: "5"
+          MIN_POP_APP_HITS: "4"
+          MAX_RS_SERVERS: "100"
           PING_WORKERS: "100"
           MAX_WORKERS: "28"
           THIRD_CHECK_WORKERS: "20"
+          FOURTH_CHECK_WORKERS: "16"
+          FIFTH_CHECK_WORKERS: "14"
           MAX_CANDIDATES: "0"
           MAX_RUN_SECONDS: "1500"
-          FIFTH_CHECK_WORKERS: "14"
-          FIFTH_CHECK_TIMEOUT: "3.5"
-          MAX_PROBE_LATENCY_MS: "2200"
-          MIN_FIFTH_HITS: "2"
         run: python checker.py
 
       - name: Commit and push working configs
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -f working_configs.txt blacklist_local.txt || true
+          git add -f working_configs.txt blacklist_local.txt rs_json_configs rs_whitelist_domains.txt rs_routing_rules.json || true
           if ! git diff --staged --quiet; then
             git commit -m "chore: update @qw1lsVPN configs"
-            git pull --rebase origin "${{ github.ref_name }}"
+            git fetch origin "${{ github.ref_name }}"
+            git rebase "origin/${{ github.ref_name }}" || {
+              git checkout --ours working_configs.txt blacklist_local.txt rs_whitelist_domains.txt rs_routing_rules.json || true
+              git add -f working_configs.txt blacklist_local.txt rs_json_configs rs_whitelist_domains.txt rs_routing_rules.json || true
+              git rebase --continue || git rebase --abort
+            }
             git push
           fi
