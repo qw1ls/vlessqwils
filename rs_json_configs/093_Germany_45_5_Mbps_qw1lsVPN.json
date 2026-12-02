@@ -26,44 +26,27 @@
       "settings": {
         "vnext": [
           {
-            "address": "kala.bestsellers1.site",
+            "address": "jdwabxe.cvewfjg.shop",
             "port": 443,
             "users": [
               {
-                "id": "56b7fb67-aae8-435d-9fb1-545dcfb2fb7e",
-                "encryption": "none"
+                "id": "711c018e-2692-4aa8-93f3-544d83fcd16c",
+                "encryption": "none",
+                "flow": "xtls-rprx-vision"
               }
             ]
           }
         ]
       },
       "streamSettings": {
-        "network": "xhttp",
-        "security": "tls",
-        "tlsSettings": {
-          "serverName": "kala.bestsellers1.site",
+        "network": "tcp",
+        "security": "reality",
+        "realitySettings": {
           "fingerprint": "chrome",
-          "allowInsecure": false
-        },
-        "xhttpSettings": {
-          "path": "/Meh?di=443",
-          "host": "kala.bestsellers1.site",
-          "mode": "auto",
-          "extra": {
-            "scMaxBufferedPosts": 30,
-            "scMaxEachPostBytes": "1000000",
-            "scStreamUpServerSecs": "20-80",
-            "xPaddingBytes": "100-1000",
-            "scMinPostsIntervalMs": "30",
-            "xmux": {
-              "maxConcurrency": "16-32",
-              "maxConnections": 0,
-              "cMaxReuseTimes": 0,
-              "hMaxRequestTimes": "600-900",
-              "hMaxReusableSecs": "1800-3000",
-              "hKeepAlivePeriod": 0
-            }
-          }
+          "serverName": "www.cloudflare.com",
+          "publicKey": "HyVSZ2OyySwXT-xRhTAqoiuYflIaj_b0Jxm7S1Iq9hs",
+          "shortId": "7a76f3c4b9dd",
+          "spiderX": ""
         }
       }
     },
