@@ -44,6 +44,8 @@ BRANCH = os.getenv("BRANCH", "main").strip()
 
 WORKING_OUTPUT = os.getenv("OUTPUT_FILE", "working_configs.txt").strip()
 RS_JSON_DIR = os.getenv("RS_JSON_DIR", "rs_json_configs").strip()
+RS_DOMAINS_FILE = os.getenv("RS_DOMAINS_FILE", "rs_whitelist_domains.txt").strip()
+RS_RULES_FILE = os.getenv("RS_RULES_FILE", "rs_routing_rules.json").strip()
 MAX_RS_SERVERS = int(os.getenv("MAX_RS_SERVERS", "100"))
 BLACKLIST_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "blacklist_local.txt")
 
@@ -90,7 +92,7 @@ POP_APP_CHECKS = [
     ("Discord", "https://discord.com", 200, "discord"),
 ]
 
-# Усиленный Шаг 4: проверка обхода DPI/ТСПУ и блокировок (все цели должны ответить без заглушек)
+# Шаг 4: усиленная проверка обхода DPI/ТСПУ и блокировок
 TSPU_CHECKS = [
     ("YouTube", "https://www.youtube.com/generate_204", 204, None),
     ("Discord", "https://discord.com", 200, "discord"),
@@ -98,7 +100,7 @@ TSPU_CHECKS = [
     ("Cloudflare Trace", "https://1.1.1.1/cdn-cgi/trace", 200, "loc="),
 ]
 
-# Усиленный Шаг 5: контрольная проверка стабильности отклика и TLS
+# Шаг 5: контрольная проверка стабильности отклика и TLS
 FIFTH_STEP_CHECKS = [
     ("Cloudflare Trace", "https://cloudflare.com/cdn-cgi/trace", 200, "uag="),
     ("Google Generate204", "https://connectivitycheck.gstatic.com/generate_204", 204, None),
@@ -434,7 +436,8 @@ def dedup_key(line: str) -> Optional[str]:
 
 
 def _build_stream_settings(query: dict, fallback_host: str) -> dict:
-    network = (query.get("type", ["tcp"])[0] or "tcp").lower()
+    raw_net = (query.get("type", ["tcp"])[0] or "tcp").lower()
+    network = "ws" if raw_net == "websocket" else ("httpupgrade" if raw_net == "httpupgrade" else raw_net)
     security = (query.get("security", ["none"])[0] or "none").lower()
     sni = query.get("sni", query.get("host", [fallback_host]))[0]
     fp = query.get("fp", [""])[0]
@@ -461,6 +464,11 @@ def _build_stream_settings(query: dict, fallback_host: str) -> dict:
         stream["wsSettings"] = {
             "path": query.get("path", ["/"])[0],
             "headers": {"Host": query.get("host", [sni])[0]},
+        }
+    elif network == "httpupgrade":
+        stream["httpupgradeSettings"] = {
+            "path": query.get("path", ["/"])[0],
+            "host": query.get("host", [sni])[0],
         }
     elif network == "grpc":
         stream["grpcSettings"] = {
@@ -509,7 +517,8 @@ def parse_vmess_to_outbound(line: str, tag: str) -> dict:
     b64 = line[8:].split("#")[0]
     b64 += "=" * (-len(b64) % 4)
     data = json.loads(base64.b64decode(b64).decode("utf-8", errors="ignore"))
-    net = str(data.get("net", "tcp")).lower()
+    raw_net = str(data.get("net", "tcp")).lower()
+    net = "ws" if raw_net == "websocket" else ("httpupgrade" if raw_net == "httpupgrade" else raw_net)
     stream: dict = {"network": net}
     if data.get("tls") == "tls":
         stream["security"] = "tls"
@@ -521,6 +530,11 @@ def parse_vmess_to_outbound(line: str, tag: str) -> dict:
         stream["wsSettings"] = {
             "path": data.get("path", "/"),
             "headers": {"Host": data.get("host", "")},
+        }
+    elif net == "httpupgrade":
+        stream["httpupgradeSettings"] = {
+            "path": data.get("path", "/"),
+            "host": data.get("host") or data.get("sni") or data.get("add", ""),
         }
     elif net == "grpc":
         stream["grpcSettings"] = {"serviceName": data.get("path", "")}
@@ -581,13 +595,27 @@ def _line_to_outbound(line: str, tag: str = "test") -> Optional[dict]:
     return None
 
 
+def build_whitelist_domains_list(whitelist_domains: list[str]) -> list[str]:
+    formatted: list[str] = []
+    seen: set[str] = set()
+    for d in whitelist_domains:
+        clean = d.strip().lower().lstrip(".")
+        if not clean:
+            continue
+        entry = f"domain:{clean}"
+        if entry not in seen:
+            seen.add(entry)
+            formatted.append(entry)
+    return formatted
+
+
 def build_xray_config_with_whitelist(line: str, whitelist_domains: list[str]) -> Optional[dict]:
-    """Читает outbound сервера и добавляет правила маршрутизации: белый список идёт напрямую (freedom), остальное — через proxy."""
+    """Собирает полный JSON Xray: домены из белого списка идут через direct, остальной трафик — через proxy."""
     outbound = _line_to_outbound(line, tag="proxy")
     if not outbound:
         return None
 
-    domain_rules = [f"domain:{d}" for d in whitelist_domains]
+    domain_entries = build_whitelist_domains_list(whitelist_domains)
     return {
         "log": {"loglevel": "warning"},
         "inbounds": [
@@ -611,11 +639,12 @@ def build_xray_config_with_whitelist(line: str, whitelist_domains: list[str]) ->
             {"tag": "block", "protocol": "blackhole"},
         ],
         "routing": {
+            "domainMatcher": "mph",
             "domainStrategy": "IPIfNonMatch",
             "rules": [
                 {
                     "type": "field",
-                    "domain": domain_rules,
+                    "domain": domain_entries,
                     "outboundTag": "direct",
                 },
                 {
@@ -1252,10 +1281,28 @@ def rename_config_with_label(line: str, label: str, rs_whitelist: bool = False) 
     return f"{cleaned}#{urllib.parse.quote(label)}"
 
 
-def save_rs_json_configs(
+def save_rs_whitelist_artifacts(
     rs_items: list[tuple[str, str, float]],
     whitelist_domains: list[str],
 ) -> int:
+    domain_entries = build_whitelist_domains_list(whitelist_domains)
+
+    with open(RS_DOMAINS_FILE, "w", encoding="utf-8") as f:
+        f.write("\n".join(domain_entries) + ("\n" if domain_entries else ""))
+
+    rules_payload = {
+        "updated_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        "total_domains": len(domain_entries),
+        "domains": domain_entries,
+        "routing_rule": {
+            "type": "field",
+            "domain": domain_entries,
+            "outboundTag": "direct",
+        },
+    }
+    with open(RS_RULES_FILE, "w", encoding="utf-8") as f:
+        json.dump(rules_payload, f, ensure_ascii=False, indent=2)
+
     os.makedirs(RS_JSON_DIR, exist_ok=True)
     for old_name in os.listdir(RS_JSON_DIR):
         old_path = os.path.join(RS_JSON_DIR, old_name)
@@ -1470,7 +1517,6 @@ def main() -> None:
         log("Ни один сервер не прошёл шаг 5 — файл не перезаписан.")
         return
 
-    # Определяем реальную локацию по выходному IP через Xray
     located: list[tuple[float, str, str, str]] = []
     with ThreadPoolExecutor(max_workers=12) as ex:
         fut_map = {
@@ -1505,8 +1551,11 @@ def main() -> None:
             rs_items_for_json.append((line, label, spd))
 
     if final_configs:
-        saved_json_count = save_rs_json_configs(rs_items_for_json, whitelist_domains)
-        log(f"Сформировано JSON-конфигов с белым списком ({len(whitelist_domains)} доменов): {saved_json_count}")
+        saved_json_count = save_rs_whitelist_artifacts(rs_items_for_json, whitelist_domains)
+        log(
+            f"Сохранено РС JSON-конфигов: {saved_json_count} | "
+            f"Доменов в белом списке: {len(whitelist_domains)} ({RS_DOMAINS_FILE}, {RS_RULES_FILE})"
+        )
 
         headers = build_subscription_header(len(final_configs))
         plain_text = "\n".join(headers + final_configs) + "\n"
