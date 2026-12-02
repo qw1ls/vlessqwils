@@ -26,6 +26,7 @@ SOURCES_LIST_URL = os.getenv(
     "SOURCES_LIST_URL",
     "https://raw.githubusercontent.com/qw1ls/qwilsVPN---UPDATE-/refs/heads/main/sources.txt",
 )
+WHITELIST_URL = os.getenv("WHITELIST_URL", "").strip()
 
 _RAW_RU_PROXY = os.getenv("RU_EGRESS_PROXY", "188.130.209.213").strip()
 if _RAW_RU_PROXY and "://" not in _RAW_RU_PROXY:
@@ -42,6 +43,8 @@ GITHUB_REPOSITORY = os.getenv("GITHUB_REPOSITORY", "").strip()
 BRANCH = os.getenv("BRANCH", "main").strip()
 
 WORKING_OUTPUT = os.getenv("OUTPUT_FILE", "working_configs.txt").strip()
+RS_JSON_DIR = os.getenv("RS_JSON_DIR", "rs_json_configs").strip()
+MAX_RS_SERVERS = int(os.getenv("MAX_RS_SERVERS", "100"))
 BLACKLIST_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "blacklist_local.txt")
 
 TAG_HANDLE = "@qw1lsVPN"
@@ -49,9 +52,10 @@ BLACKLIST_AGE_LIMIT = int(os.getenv("BLACKLIST_AGE_LIMIT", str(45 * 60)))
 
 TIMEOUT_PER_URL = float(os.getenv("TIMEOUT_PER_URL", "3.5"))
 POP_APP_TIMEOUT = float(os.getenv("POP_APP_TIMEOUT", "4.0"))
-TSPU_CHECK_TIMEOUT = float(os.getenv("TSPU_CHECK_TIMEOUT", "4.0"))
-FIFTH_CHECK_TIMEOUT = float(os.getenv("FIFTH_CHECK_TIMEOUT", "3.5"))
-MAX_PROBE_LATENCY_MS = float(os.getenv("MAX_PROBE_LATENCY_MS", "2200.0"))
+TSPU_CHECK_TIMEOUT = float(os.getenv("TSPU_CHECK_TIMEOUT", "3.5"))
+MAX_TSPU_LATENCY_MS = float(os.getenv("MAX_TSPU_LATENCY_MS", "1800.0"))
+FIFTH_CHECK_TIMEOUT = float(os.getenv("FIFTH_CHECK_TIMEOUT", "3.0"))
+MAX_PROBE_LATENCY_MS = float(os.getenv("MAX_PROBE_LATENCY_MS", "1500.0"))
 
 MAX_TCP_PING_MS = float(os.getenv("MAX_TCP_PING_MS", "450"))
 TCP_PING_TIMEOUT = MAX_TCP_PING_MS / 1000.0
@@ -60,8 +64,6 @@ MIN_SPEED_MBPS = float(os.getenv("MIN_SPEED_MBPS", "2.5"))
 MAX_SANE_SPEED_MBPS = float(os.getenv("MAX_SANE_SPEED_MBPS", "1000.0"))
 MIN_TRANSFER_BYTES = int(os.getenv("MIN_TRANSFER_BYTES", "524288"))
 MIN_POP_APP_HITS = int(os.getenv("MIN_POP_APP_HITS", "4"))
-MIN_TSPU_HITS = int(os.getenv("MIN_TSPU_HITS", "3"))
-MIN_FIFTH_HITS = int(os.getenv("MIN_FIFTH_HITS", "2"))
 
 PING_WORKERS = int(os.getenv("PING_WORKERS", "100"))
 MAX_WORKERS = int(os.getenv("MAX_WORKERS", "28"))
@@ -88,6 +90,7 @@ POP_APP_CHECKS = [
     ("Discord", "https://discord.com", 200, "discord"),
 ]
 
+# Усиленный Шаг 4: проверка обхода DPI/ТСПУ и блокировок (все цели должны ответить без заглушек)
 TSPU_CHECKS = [
     ("YouTube", "https://www.youtube.com/generate_204", 204, None),
     ("Discord", "https://discord.com", 200, "discord"),
@@ -95,10 +98,38 @@ TSPU_CHECKS = [
     ("Cloudflare Trace", "https://1.1.1.1/cdn-cgi/trace", 200, "loc="),
 ]
 
+# Усиленный Шаг 5: контрольная проверка стабильности отклика и TLS
 FIFTH_STEP_CHECKS = [
-    ("Cloudflare Trace 2", "https://cloudflare.com/cdn-cgi/trace", 200, "uag="),
-    ("Google Check", "https://connectivitycheck.gstatic.com/generate_204", 204, None),
+    ("Cloudflare Trace", "https://cloudflare.com/cdn-cgi/trace", 200, "uag="),
+    ("Google Generate204", "https://connectivitycheck.gstatic.com/generate_204", 204, None),
     ("GitHub", "https://github.com", 200, "github"),
+]
+
+# 110 доменов для белого списка (при обращении к ним трафик идёт напрямую без VPN)
+DEFAULT_WHITELIST_DOMAINS: list[str] = [
+    "gosuslugi.ru", "esia.gosuslugi.ru", "nalog.gov.ru", "nalog.ru", "mos.ru",
+    "sberbank.ru", "online.sberbank.ru", "tbank.ru", "alfabank.ru", "vtb.ru",
+    "raiffeisen.ru", "gazprombank.ru", "psbank.ru", "sovcombank.ru", "open.ru",
+    "pochtabank.ru", "mkb.ru", "unicreditbank.ru", "otkritie.ru", "bcs.ru",
+    "yandex.ru", "ya.ru", "mail.ru", "vk.com", "vk.ru", "ok.ru", "dzen.ru",
+    "rutube.ru", "kinopoisk.ru", "music.yandex.ru", "disk.yandex.ru", "cloud.mail.ru",
+    "ozon.ru", "wildberries.ru", "wb.ru", "avito.ru", "lamoda.ru", "dns-shop.ru",
+    "citilink.ru", "mvideo.ru", "eldorado.ru", "megamarket.ru", "kufar.by",
+    "hh.ru", "superjob.ru", "rabota.ru", "cian.ru", "domclick.ru",
+    "rzd.ru", "aeroflot.ru", "s7.ru", "pobeda.aero", "tutu.ru", "aviasales.ru",
+    "pochta.ru", "cdek.ru", "boxberry.ru", "dellin.ru", "pecom.ru",
+    "max.ru", "vkvideo.ru", "2gis.ru", "gismeteo.ru", "rp5.ru",
+    "rbc.ru", "ria.ru", "tass.ru", "kommersant.ru", "vedomosti.ru",
+    "lenta.ru", "gazeta.ru", "iz.ru", "fontanka.ru", "e1.ru",
+    "habr.com", "vc.ru", "dtf.ru", "pikabu.ru", "ixbt.com", "3dnews.ru",
+    "overclockers.ru", "cnews.ru", "banki.ru", "sravni.ru", "moex.com",
+    "cbr.ru", "kremlin.ru", "government.ru", "duma.gov.ru", "mvd.ru",
+    "edu.gov.ru", "minzdrav.gov.ru", "rospotrebnadzor.ru", "fssp.gov.ru", "gibdd.ru",
+    "kion.ru", "wink.ru", "ivi.ru", "premier.one", "start.ru",
+    "litres.ru", "mybook.ru", "chip-dip.ru", "vseinstrumenti.ru", "petrovich.ru",
+    "leroymerlin.ru", "lemanapro.ru", "hoff.ru", "kari.com", "sportmaster.ru",
+    "apteka.ru", "eapteka.ru", "zdravcity.ru", "rigla.ru", "invitro.ru",
+    "gemotest.ru", "helix.ru", "nspd.gov.ru", "rosreestr.gov.ru", "egrn.ru",
 ]
 
 BLOCK_MARKERS = (
@@ -110,6 +141,7 @@ BLOCK_MARKERS = (
     "roskomsvoboda",
     "rkn.gov.ru",
     "eais.rkn",
+    "страница заблокирована",
 )
 
 SPEEDTEST_URLS = [
@@ -147,6 +179,32 @@ def log(msg: str) -> None:
 
 def time_left(started_at: float) -> bool:
     return (time.monotonic() - started_at) < MAX_RUN_SECONDS
+
+
+def load_whitelist_domains() -> list[str]:
+    domains: list[str] = []
+    seen: set[str] = set()
+    for d in DEFAULT_WHITELIST_DOMAINS:
+        clean = d.strip().lower().lstrip(".")
+        if clean and clean not in seen:
+            seen.add(clean)
+            domains.append(clean)
+
+    if WHITELIST_URL:
+        try:
+            r = _session.get(WHITELIST_URL, timeout=10)
+            if r.status_code == 200:
+                for line in r.text.splitlines():
+                    clean = line.strip().lower().lstrip(".")
+                    if not clean or clean.startswith("#"):
+                        continue
+                    domain_part = clean.split()[0]
+                    if "." in domain_part and domain_part not in seen:
+                        seen.add(domain_part)
+                        domains.append(domain_part)
+        except Exception:
+            pass
+    return domains
 
 
 def resolve_host(host: str) -> Optional[str]:
@@ -523,6 +581,53 @@ def _line_to_outbound(line: str, tag: str = "test") -> Optional[dict]:
     return None
 
 
+def build_xray_config_with_whitelist(line: str, whitelist_domains: list[str]) -> Optional[dict]:
+    """Читает outbound сервера и добавляет правила маршрутизации: белый список идёт напрямую (freedom), остальное — через proxy."""
+    outbound = _line_to_outbound(line, tag="proxy")
+    if not outbound:
+        return None
+
+    domain_rules = [f"domain:{d}" for d in whitelist_domains]
+    return {
+        "log": {"loglevel": "warning"},
+        "inbounds": [
+            {
+                "tag": "socks-in",
+                "port": 10808,
+                "listen": "127.0.0.1",
+                "protocol": "socks",
+                "settings": {"udp": True},
+            },
+            {
+                "tag": "http-in",
+                "port": 10809,
+                "listen": "127.0.0.1",
+                "protocol": "http",
+            },
+        ],
+        "outbounds": [
+            outbound,
+            {"tag": "direct", "protocol": "freedom"},
+            {"tag": "block", "protocol": "blackhole"},
+        ],
+        "routing": {
+            "domainStrategy": "IPIfNonMatch",
+            "rules": [
+                {
+                    "type": "field",
+                    "domain": domain_rules,
+                    "outboundTag": "direct",
+                },
+                {
+                    "type": "field",
+                    "inboundTag": ["socks-in", "http-in"],
+                    "outboundTag": "proxy",
+                },
+            ],
+        },
+    }
+
+
 def tcp_ping(host: str, port: int) -> Optional[float]:
     try:
         start = time.perf_counter()
@@ -676,6 +781,7 @@ def _probe_url(
     body_marker: Optional[str] = None,
     proxies: Optional[dict[str, str]] = None,
     latency_out: Optional[list[float]] = None,
+    strict_host_match: bool = False,
 ) -> bool:
     t0 = time.perf_counter()
     r = requests.get(url, proxies=proxies, timeout=timeout, allow_redirects=True)
@@ -689,14 +795,20 @@ def _probe_url(
             return False
 
     final_url_low = (r.url or "").lower()
-    if any(bad in final_url_low for bad in ("zapret", "blocked", "censored", "rkn")):
+    if any(bad in final_url_low for bad in ("zapret", "blocked", "censored", "rkn", "captive")):
         return False
+
+    if strict_host_match:
+        orig_host = (urllib.parse.urlparse(url).hostname or "").lower().removeprefix("www.")
+        final_host = (urllib.parse.urlparse(r.url or "").hostname or "").lower().removeprefix("www.")
+        if orig_host and final_host and orig_host != final_host and not final_host.endswith("." + orig_host):
+            return False
 
     if r.status_code != 204:
         body_text = r.text or ""
-        if len(body_text.strip()) < 16:
+        if len(body_text.strip()) < 32:
             return False
-        text_sample = body_text[:24576].lower()
+        text_sample = body_text[:32768].lower()
         if any(bad in text_sample for bad in BLOCK_MARKERS):
             return False
         if body_marker and body_marker.lower() not in text_sample:
@@ -726,6 +838,9 @@ def _run_xray_url_checks(
     ru_proxy_active: bool,
     started_at: float,
     max_latency_ms: Optional[float] = None,
+    require_all: bool = False,
+    check_ru_proxy: bool = True,
+    repeat_passes: int = 1,
 ) -> bool:
     if not time_left(started_at):
         return False
@@ -754,25 +869,51 @@ def _run_xray_url_checks(
             "http": f"socks5h://127.0.0.1:{socks_port}",
             "https": f"socks5h://127.0.0.1:{socks_port}",
         }
-        ru_proxies = {"http": RU_EGRESS_PROXY, "https": RU_EGRESS_PROXY} if ru_proxy_active else None
+        ru_proxies = (
+            {"http": RU_EGRESS_PROXY, "https": RU_EGRESS_PROXY}
+            if (ru_proxy_active and check_ru_proxy)
+            else None
+        )
 
+        needed = len(checks) if require_all else min_hits
         hits = 0
+
         for _, url, exp_status, marker in checks:
             if not time_left(started_at):
                 break
-            try:
-                latencies: list[float] = []
-                if not _probe_url(url, timeout, exp_status, marker, proxies=socks_proxies, latency_out=latencies):
-                    continue
-                if max_latency_ms is not None and latencies and latencies[0] > max_latency_ms:
-                    continue
-                if ru_proxies and not _probe_url(url, timeout, exp_status, marker, proxies=ru_proxies):
-                    continue
-                hits += 1
-            except requests.RequestException:
-                continue
+            url_ok = True
+            for _ in range(max(1, repeat_passes)):
+                try:
+                    latencies: list[float] = []
+                    ok = _probe_url(
+                        url,
+                        timeout,
+                        exp_status,
+                        marker,
+                        proxies=socks_proxies,
+                        latency_out=latencies,
+                        strict_host_match=require_all,
+                    )
+                    if not ok:
+                        url_ok = False
+                        break
+                    if max_latency_ms is not None and latencies and latencies[0] > max_latency_ms:
+                        url_ok = False
+                        break
+                    if ru_proxies and not _probe_url(url, timeout, exp_status, marker, proxies=ru_proxies):
+                        url_ok = False
+                        break
+                except requests.RequestException:
+                    url_ok = False
+                    break
 
-        if hits < min_hits:
+            if url_ok:
+                hits += 1
+            elif require_all:
+                add_to_blacklist_local(host, port)
+                return False
+
+        if hits < needed:
             add_to_blacklist_local(host, port)
             return False
         return True
@@ -902,12 +1043,13 @@ def pop_apps_check(item: tuple[str, float], ru_proxy_active: bool, started_at: f
         min_hits=MIN_POP_APP_HITS,
         ru_proxy_active=ru_proxy_active,
         started_at=started_at,
+        check_ru_proxy=False,
     ):
         return line, spd
     return None
 
 
-# --- Шаг 4: Проверка обхода ТСПУ и блокировок ---
+# --- Шаг 4: Усиленная проверка обхода ТСПУ и блокировок ---
 def tspu_bypass_check_4th_step(
     item: tuple[str, float],
     ru_proxy_active: bool,
@@ -918,29 +1060,44 @@ def tspu_bypass_check_4th_step(
         line=line,
         checks=TSPU_CHECKS,
         timeout=TSPU_CHECK_TIMEOUT,
-        min_hits=MIN_TSPU_HITS,
+        min_hits=len(TSPU_CHECKS),
         ru_proxy_active=ru_proxy_active,
         started_at=started_at,
+        max_latency_ms=MAX_TSPU_LATENCY_MS,
+        require_all=True,
+        check_ru_proxy=False,
+        repeat_passes=1,
     ):
         return line, spd
     return None
 
 
-# --- Шаг 5: Контрольная проверка стабильности и задержки ---
+# --- Шаг 5: Усиленная контрольная проверка стабильности (2 прохода + строгий пинг/задержка) ---
 def fifth_step_stability_check(
     item: tuple[str, float],
     ru_proxy_active: bool,
     started_at: float,
 ) -> Optional[tuple[str, float]]:
     line, spd = item
+    hp = extract_host_port(line)
+    if not hp:
+        return None
+    ping2 = tcp_ping(hp[0], hp[1])
+    if ping2 is None or ping2 > MAX_TCP_PING_MS:
+        add_to_blacklist_local(hp[0], hp[1])
+        return None
+
     if not _run_xray_url_checks(
         line=line,
         checks=FIFTH_STEP_CHECKS,
         timeout=FIFTH_CHECK_TIMEOUT,
-        min_hits=MIN_FIFTH_HITS,
+        min_hits=len(FIFTH_STEP_CHECKS),
         ru_proxy_active=ru_proxy_active,
         started_at=started_at,
         max_latency_ms=MAX_PROBE_LATENCY_MS,
+        require_all=True,
+        check_ru_proxy=False,
+        repeat_passes=2,
     ):
         return None
     return line, spd
@@ -1067,7 +1224,7 @@ def fetch_all_configs_dedup() -> list[str]:
     return configs
 
 
-def rename_config_with_label(line: str, label: str) -> str:
+def rename_config_with_label(line: str, label: str, rs_whitelist: bool = False) -> str:
     cleaned = clean_config_line(line)
     if cleaned.lower().startswith("vmess://"):
         b64 = cleaned[8:]
@@ -1075,13 +1232,50 @@ def rename_config_with_label(line: str, label: str) -> str:
         try:
             data = json.loads(base64.b64decode(b64).decode("utf-8", errors="ignore"))
             data["ps"] = label
+            if rs_whitelist:
+                data["rs_wl"] = "1"
             new_b64 = base64.b64encode(
                 json.dumps(data, ensure_ascii=False).encode("utf-8")
             ).decode("utf-8")
             return f"vmess://{new_b64}"
         except Exception:
             pass
+
+    if rs_whitelist:
+        parsed = urllib.parse.urlparse(cleaned)
+        qs = urllib.parse.parse_qsl(parsed.query, keep_blank_values=True)
+        if not any(k == "rs_wl" for k, _ in qs):
+            qs.append(("rs_wl", "1"))
+        new_query = urllib.parse.urlencode(qs)
+        cleaned = urllib.parse.urlunparse(parsed._replace(query=new_query))
+
     return f"{cleaned}#{urllib.parse.quote(label)}"
+
+
+def save_rs_json_configs(
+    rs_items: list[tuple[str, str, float]],
+    whitelist_domains: list[str],
+) -> int:
+    os.makedirs(RS_JSON_DIR, exist_ok=True)
+    for old_name in os.listdir(RS_JSON_DIR):
+        old_path = os.path.join(RS_JSON_DIR, old_name)
+        if os.path.isfile(old_path) and old_name.endswith(".json"):
+            try:
+                os.unlink(old_path)
+            except OSError:
+                pass
+
+    saved = 0
+    for idx, (line, label, _) in enumerate(rs_items[:MAX_RS_SERVERS], 1):
+        xray_cfg = build_xray_config_with_whitelist(line, whitelist_domains)
+        if not xray_cfg:
+            continue
+        safe_name = re.sub(r"[^a-zA-Z0-9_-]+", "_", label).strip("_")[:40] or "server"
+        out_path = os.path.join(RS_JSON_DIR, f"{idx:03d}_{safe_name}.json")
+        with open(out_path, "w", encoding="utf-8") as f:
+            json.dump(xray_cfg, f, ensure_ascii=False, indent=2)
+        saved += 1
+    return saved
 
 
 def upload_to_github_with_retry(content: str, file_path: str) -> bool:
@@ -1123,7 +1317,8 @@ def build_subscription_header(server_count: int) -> list[str]:
 def main() -> None:
     started_at = time.monotonic()
     load_blacklist()
-    log(f"Чёрный список: {len(blacklist_dict)}")
+    whitelist_domains = load_whitelist_domains()
+    log(f"Чёрный список: {len(blacklist_dict)} | Белый список доменов: {len(whitelist_domains)}")
 
     ru_proxy_active = _ru_egress_reachable()
     if RU_EGRESS_PROXY:
@@ -1216,8 +1411,8 @@ def main() -> None:
         return
 
     log(
-        f"Шаг 4/5: Проверка от ТСПУ и блокировок ({len(checked_apps)} конфигов, "
-        f"нужно >= {MIN_TSPU_HITS}/{len(TSPU_CHECKS)}, {FOURTH_CHECK_WORKERS} потоков)..."
+        f"Шаг 4/5: Усиленная проверка обхода ТСПУ и блокировок ({len(checked_apps)} конфигов, "
+        f"нужно {len(TSPU_CHECKS)}/{len(TSPU_CHECKS)}, <= {MAX_TSPU_LATENCY_MS:.0f} мс, {FOURTH_CHECK_WORKERS} потоков)..."
     )
     checked_tspu: list[tuple[str, float]] = []
     with ThreadPoolExecutor(max_workers=FOURTH_CHECK_WORKERS) as ex:
@@ -1248,9 +1443,8 @@ def main() -> None:
         return
 
     log(
-        f"Шаг 5/5: Контрольная проверка стабильности и отклика <= {MAX_PROBE_LATENCY_MS:.0f} мс "
-        f"({len(checked_tspu)} конфигов, нужно >= {MIN_FIFTH_HITS}/{len(FIFTH_STEP_CHECKS)}, "
-        f"{FIFTH_CHECK_WORKERS} потоков)..."
+        f"Шаг 5/5: Контрольная проверка стабильности в 2 прохода (<= {MAX_PROBE_LATENCY_MS:.0f} мс, "
+        f"{len(checked_tspu)} конфигов, {FIFTH_CHECK_WORKERS} потоков)..."
     )
     checked: list[tuple[str, float]] = []
     with ThreadPoolExecutor(max_workers=FIFTH_CHECK_WORKERS) as ex:
@@ -1299,12 +1493,21 @@ def main() -> None:
     located.sort(key=lambda x: x[0], reverse=True)
 
     final_configs: list[str] = []
+    rs_items_for_json: list[tuple[str, str, float]] = []
+
     for idx, (spd, country_display, line, _) in enumerate(located):
+        is_rs = idx < MAX_RS_SERVERS
         prefix = "⚡ " if idx < 3 else ""
-        label = f"{prefix}{country_display} | {spd:.1f} Mbps | {TAG_HANDLE}"
-        final_configs.append(rename_config_with_label(line, label))
+        rs_prefix = "РС | " if is_rs else ""
+        label = f"{rs_prefix}{prefix}{country_display} | {spd:.1f} Mbps | {TAG_HANDLE}"
+        final_configs.append(rename_config_with_label(line, label, rs_whitelist=is_rs))
+        if is_rs:
+            rs_items_for_json.append((line, label, spd))
 
     if final_configs:
+        saved_json_count = save_rs_json_configs(rs_items_for_json, whitelist_domains)
+        log(f"Сформировано JSON-конфигов с белым списком ({len(whitelist_domains)} доменов): {saved_json_count}")
+
         headers = build_subscription_header(len(final_configs))
         plain_text = "\n".join(headers + final_configs) + "\n"
         with open(WORKING_OUTPUT, "w", encoding="utf-8") as f:
@@ -1312,7 +1515,7 @@ def main() -> None:
 
         upload_to_github_with_retry(plain_text, WORKING_OUTPUT)
         log(
-            f"Готово! Серверов: {len(final_configs)} | "
+            f"Готово! Серверов: {len(final_configs)} (из них РС |: {min(len(final_configs), MAX_RS_SERVERS)}) | "
             f"Топ-1: {located[0][1]} ({located[0][0]:.1f} Mbps)"
         )
     else:
