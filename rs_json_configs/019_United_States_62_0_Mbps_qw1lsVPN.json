@@ -24,31 +24,34 @@
   "outbounds": [
     {
       "tag": "proxy",
-      "protocol": "vless",
+      "protocol": "vmess",
       "settings": {
         "vnext": [
           {
-            "address": "2.24.124.64",
+            "address": "169.197.141.159",
             "port": 443,
             "users": [
               {
-                "id": "719b9354-45e2-4718-8709-d965b64554db",
-                "encryption": "none",
-                "flow": "xtls-rprx-vision"
+                "id": "ee716238-0808-4db5-a6be-145dab475114",
+                "alterId": 0,
+                "security": "auto"
               }
             ]
           }
         ]
       },
       "streamSettings": {
-        "network": "raw",
-        "security": "reality",
-        "realitySettings": {
-          "fingerprint": "chrome",
-          "serverName": "www.cloudflare.com",
-          "publicKey": "zpXR6Y36C8qUCIVk2p_j8C9KGeBk5xisLw66j3WFOls",
-          "shortId": "9f1fc5a631ef3126",
-          "spiderX": ""
+        "network": "ws",
+        "security": "tls",
+        "tlsSettings": {
+          "serverName": "avgobeat.org",
+          "allowInsecure": false
+        },
+        "wsSettings": {
+          "path": "/linkvws",
+          "headers": {
+            "Host": "avgobeat.org"
+          }
         }
       }
     },
