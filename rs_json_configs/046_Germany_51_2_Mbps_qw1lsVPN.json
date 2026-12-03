@@ -28,27 +28,32 @@
       "settings": {
         "vnext": [
           {
-            "address": "jdvymxi.cvewfjg.shop",
-            "port": 443,
+            "address": "demsnp.welnax.ir",
+            "port": 2087,
             "users": [
               {
-                "id": "711c018e-2692-4aa8-93f3-544d83fcd16c",
-                "encryption": "none",
-                "flow": "xtls-rprx-vision"
+                "id": "148f88dc-dcba-d224-6d5f-475f50f9294d",
+                "encryption": "none"
               }
             ]
           }
         ]
       },
       "streamSettings": {
-        "network": "tcp",
-        "security": "reality",
-        "realitySettings": {
+        "network": "xhttp",
+        "security": "tls",
+        "tlsSettings": {
+          "serverName": "demsnp.welnax.ir",
           "fingerprint": "chrome",
-          "serverName": "www.cloudflare.com",
-          "publicKey": "HyVSZ2OyySwXT-xRhTAqoiuYflIaj_b0Jxm7S1Iq9hs",
-          "shortId": "7a76f3c4b9dd",
-          "spiderX": ""
+          "allowInsecure": false
+        },
+        "xhttpSettings": {
+          "path": "/945746c7d0",
+          "host": "demsnp.welnax.ir",
+          "mode": "auto",
+          "extra": {
+            "xPaddingBytes": "100-1000"
+          }
         }
       }
     },
