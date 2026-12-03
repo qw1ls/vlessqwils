@@ -26,11 +26,11 @@
       "settings": {
         "vnext": [
           {
-            "address": "196.240.5.21",
-            "port": 443,
+            "address": "51.89.194.151",
+            "port": 2053,
             "users": [
               {
-                "id": "0155684b-86be-47cd-a90a-74d8d04b2eb8",
+                "id": "7a321450-69a3-4fe5-b347-ad2169e5d284",
                 "encryption": "none"
               }
             ]
@@ -38,17 +38,14 @@
         ]
       },
       "streamSettings": {
-        "network": "xhttp",
-        "security": "tls",
-        "tlsSettings": {
-          "serverName": "0155684b.ferrin.uk",
-          "fingerprint": "firefox",
-          "allowInsecure": false
-        },
-        "xhttpSettings": {
-          "path": "/",
-          "host": "0155684b.ferrin.uk",
-          "mode": "auto"
+        "network": "tcp",
+        "security": "reality",
+        "realitySettings": {
+          "fingerprint": "safari",
+          "serverName": "www.apple.com",
+          "publicKey": "OZR8SI6JUFl7nNcJHJb9gMFs_l9so3FRoYVHGNE9MFA",
+          "shortId": "c36042c276917a43",
+          "spiderX": ""
         }
       }
     },

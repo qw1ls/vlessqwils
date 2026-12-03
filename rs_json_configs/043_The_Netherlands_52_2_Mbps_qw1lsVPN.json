@@ -26,11 +26,11 @@
       "settings": {
         "vnext": [
           {
-            "address": "196.240.125.227",
-            "port": 8443,
+            "address": "85.10.147.85",
+            "port": 443,
             "users": [
               {
-                "id": "fedcf544-dc4f-4160-affc-d6aa35fc7e58",
+                "id": "159f66ab-622a-4760-9b41-3e4b6be8736f",
                 "encryption": "none",
                 "flow": "xtls-rprx-vision"
               }
@@ -40,11 +40,13 @@
       },
       "streamSettings": {
         "network": "tcp",
-        "security": "tls",
-        "tlsSettings": {
-          "serverName": "api-v1-6b10251e.vmagnum.win",
+        "security": "reality",
+        "realitySettings": {
           "fingerprint": "firefox",
-          "allowInsecure": false
+          "serverName": "vk.ru",
+          "publicKey": "0fJjHaM598JLiE4O9esOI71L2kbend4mid_FxgVEfmA",
+          "shortId": "7c41e6ab7c162a95",
+          "spiderX": ""
         }
       }
     },
