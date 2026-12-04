@@ -28,30 +28,27 @@
       "settings": {
         "vnext": [
           {
-            "address": "789156.xyz",
+            "address": "185.95.231.156",
             "port": 443,
             "users": [
               {
-                "id": "5f11c240-89df-494c-9c81-8b619023bb58",
-                "encryption": "none"
+                "id": "1f8cf47a-b66a-4916-979f-26edfcf44eea",
+                "encryption": "none",
+                "flow": "xtls-rprx-vision"
               }
             ]
           }
         ]
       },
       "streamSettings": {
-        "network": "ws",
-        "security": "tls",
-        "tlsSettings": {
-          "serverName": "789156.xyz",
-          "fingerprint": "chrome",
-          "allowInsecure": false
-        },
-        "wsSettings": {
-          "path": "/",
-          "headers": {
-            "Host": "789156.xyz"
-          }
+        "network": "tcp",
+        "security": "reality",
+        "realitySettings": {
+          "fingerprint": "firefox",
+          "serverName": "www.apple.com",
+          "publicKey": "8eXftARun6KH38UZhuqIfPR1VF2DLS9RMBZEnF5k6To",
+          "shortId": "a3a578ab",
+          "spiderX": ""
         }
       }
     },
