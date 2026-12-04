@@ -41,10 +41,10 @@
         ]
       },
       "streamSettings": {
-        "network": "tcp",
+        "network": "raw",
         "security": "reality",
         "realitySettings": {
-          "fingerprint": "ios",
+          "fingerprint": "chrome",
           "serverName": "www.cloudflare.com",
           "publicKey": "Svl81isn16RPAFnjtmYw7A6TPnsEPLHuYYaJht65Rzc",
           "shortId": "",
