@@ -28,11 +28,11 @@
       "settings": {
         "vnext": [
           {
-            "address": "38.91.101.196",
-            "port": 52014,
+            "address": "45.61.186.3",
+            "port": 443,
             "users": [
               {
-                "id": "652c1a22-1b2a-42f0-8b01-16de5ca99da3",
+                "id": "140d6fc9-2c6d-41bd-a487-182b52c0184f",
                 "encryption": "none",
                 "flow": "xtls-rprx-vision"
               }
@@ -44,10 +44,10 @@
         "network": "tcp",
         "security": "reality",
         "realitySettings": {
-          "fingerprint": "random",
-          "serverName": "cloudflare.com",
-          "publicKey": "JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s",
-          "shortId": "d4b7e8c1a9f2b3e5",
+          "fingerprint": "firefox",
+          "serverName": "caissuers.microsoft.com",
+          "publicKey": "rA1BaV8FUcTMs25jXCZkUV3DG0-NQEFmvVHdPlUXAHI",
+          "shortId": "d898752d58acbfe0",
           "spiderX": ""
         }
       }
