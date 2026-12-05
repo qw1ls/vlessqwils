@@ -166,6 +166,8 @@ SPEEDTEST_URLS = [
 ]
 BLOCKED_COUNTRIES = {"JP", "VN", "AF", "IR", "TM", "CN", "KR"}
 
+SUPPORTED_NETWORKS = {"tcp", "ws", "grpc", "http", "httpupgrade", "xhttp"}
+
 blacklist_dict: dict[tuple[str, int], int] = {}
 blacklist_lock = Lock()
 checkhost_cache: dict[str, bool] = {}
@@ -199,7 +201,7 @@ def log(msg: str) -> None:
 def log_diag(msg: str) -> None:
     global diag_shown
     with diag_lock:
-        if diag_shown < 8:
+        if diag_shown < 10:
             diag_shown += 1
             log(f"[DIAG] {msg}")
 
@@ -393,6 +395,10 @@ def clean_config_line(line: str) -> str:
     return re.split(r"[#\s]", line.strip(), maxsplit=1)[0].strip()
 
 
+def _valid_port(port: int) -> bool:
+    return 1 <= port <= 65535
+
+
 def extract_host_port(line: str) -> Optional[tuple[str, int]]:
     cleaned = clean_config_line(line)
     if not cleaned or len(cleaned) > 8192:
@@ -402,17 +408,23 @@ def extract_host_port(line: str) -> Optional[tuple[str, int]]:
         if p.scheme in ("vless", "trojan"):
             if not p.hostname:
                 return None
-            return p.hostname.lower(), int(p.port or 443)
+            port = int(p.port or 443)
+            if not _valid_port(port):
+                return None
+            return p.hostname.lower().strip("[]"), port
         if p.scheme == "vmess":
             b64 = cleaned[8:]
             if not b64:
                 return None
             b64 += "=" * (-len(b64) % 4)
             data = json.loads(base64.b64decode(b64).decode("utf-8", errors="ignore"))
-            add = data.get("add")
+            add = str(data.get("add", "")).strip().strip("[]")
             if not add:
                 return None
-            return str(add).lower(), int(data.get("port", 443))
+            port = int(data.get("port", 443))
+            if not _valid_port(port):
+                return None
+            return add.lower(), port
     except Exception:
         pass
     return None
@@ -444,121 +456,183 @@ def dedup_key(line: str) -> Optional[str]:
     return cleaned
 
 
+def _normalize_network(raw_net: str) -> str:
+    n = (raw_net or "tcp").strip().lower()
+    if n in ("websocket", "ws"):
+        return "ws"
+    if n in ("httpupgrade",):
+        return "httpupgrade"
+    if n in ("grpc", "gun"):
+        return "grpc"
+    if n in ("h2", "http"):
+        return "http"
+    if n in ("xhttp", "splithttp"):
+        return "xhttp"
+    if n in ("raw", "tcp"):
+        return "tcp"
+    return "tcp"
+
+
 def _build_stream_settings(query: dict, fallback_host: str) -> dict:
-    raw_net = (query.get("type", ["tcp"])[0] or "tcp").lower()
-    network = "ws" if raw_net == "websocket" else ("httpupgrade" if raw_net == "httpupgrade" else raw_net)
-    security = (query.get("security", ["none"])[0] or "none").lower()
-    sni = query.get("sni", query.get("host", [fallback_host]))[0]
-    fp = query.get("fp", [""])[0]
+    network = _normalize_network((query.get("type", ["tcp"])[0] or "tcp"))
+    security = (query.get("security", ["none"])[0] or "none").strip().lower()
+    sni = (query.get("sni", query.get("host", [fallback_host]))[0] or fallback_host).strip()
+    fp = (query.get("fp", ["chrome"])[0] or "chrome").strip()
+    pbk = (query.get("pbk", [""])[0] or "").strip()
+    sid = (query.get("sid", [""])[0] or "").strip()
+    spx = (query.get("spx", ["/"])[0] or "/").strip()
+    path = urllib.parse.unquote((query.get("path", ["/"])[0] or "/").strip()) or "/"
+    host_hdr = urllib.parse.unquote((query.get("host", [sni])[0] or sni).strip())
+
     stream: dict = {"network": network}
 
-    if security == "reality":
+    if security == "reality" and pbk:
         stream["security"] = "reality"
-        stream["realitySettings"] = {
+        reality_cfg: dict = {
             "fingerprint": fp or "chrome",
-            "serverName": sni,
-            "publicKey": query.get("pbk", [""])[0],
-            "shortId": query.get("sid", [""])[0],
-            "spiderX": query.get("spx", [""])[0],
+            "serverName": sni or fallback_host,
+            "publicKey": pbk,
+            "shortId": sid,
         }
-    elif security == "tls":
+        if spx:
+            reality_cfg["spiderX"] = spx
+        stream["realitySettings"] = reality_cfg
+    elif security in ("tls", "reality"):
         stream["security"] = "tls"
         stream["tlsSettings"] = {
-            "serverName": sni,
+            "serverName": sni or fallback_host,
             "fingerprint": fp or "chrome",
             "allowInsecure": True,
         }
+    else:
+        stream["security"] = "none"
 
     if network == "ws":
-        stream["wsSettings"] = {
-            "path": query.get("path", ["/"])[0],
-            "headers": {"Host": query.get("host", [sni])[0]},
-        }
+        ws_cfg: dict = {"path": path}
+        if host_hdr:
+            ws_cfg["headers"] = {"Host": host_hdr}
+        stream["wsSettings"] = ws_cfg
     elif network == "httpupgrade":
-        stream["httpupgradeSettings"] = {
-            "path": query.get("path", ["/"])[0],
-            "host": query.get("host", [sni])[0],
-        }
+        hu_cfg: dict = {"path": path}
+        if host_hdr:
+            hu_cfg["host"] = host_hdr
+        stream["httpupgradeSettings"] = hu_cfg
     elif network == "grpc":
-        stream["grpcSettings"] = {
-            "serviceName": query.get("serviceName", [""])[0],
-            "multiMode": query.get("mode", [""])[0] == "multi",
+        svc = (query.get("serviceName", [""])[0] or "").strip()
+        grpc_cfg: dict = {
+            "serviceName": svc,
+            "multiMode": (query.get("mode", [""])[0] or "").lower() == "multi",
         }
-    elif network in ("h2", "http"):
-        stream["network"] = "h2"
-        stream["httpSettings"] = {
-            "path": query.get("path", ["/"])[0],
-            "host": [query.get("host", [sni])[0]],
-        }
+        stream["grpcSettings"] = grpc_cfg
+    elif network == "http":
+        http_cfg: dict = {"path": path}
+        if host_hdr:
+            http_cfg["host"] = [host_hdr]
+        stream["httpSettings"] = http_cfg
     elif network == "xhttp":
-        stream["xhttpSettings"] = {
-            "path": query.get("path", ["/"])[0],
-            "host": query.get("host", [sni])[0],
-        }
-        if "mode" in query:
-            stream["xhttpSettings"]["mode"] = query["mode"][0]
-        if "extra" in query:
-            try:
-                stream["xhttpSettings"]["extra"] = json.loads(urllib.parse.unquote(query["extra"][0]))
-            except Exception:
-                pass
+        xh_cfg: dict = {"path": path}
+        if host_hdr:
+            xh_cfg["host"] = host_hdr
+        mode = (query.get("mode", [""])[0] or "").strip()
+        if mode:
+            xh_cfg["mode"] = mode
+        stream["xhttpSettings"] = xh_cfg
 
     return stream
 
 
-def parse_vless_to_outbound(line: str, tag: str) -> dict:
+def parse_vless_to_outbound(line: str, tag: str) -> Optional[dict]:
     p = urllib.parse.urlparse(line)
+    host = (p.hostname or "").strip().strip("[]")
+    port = int(p.port or 443)
+    uid = urllib.parse.unquote(p.username or "").strip()
+    if not host or not _valid_port(port) or not uid:
+        return None
+
     query = urllib.parse.parse_qs(p.query)
-    user: dict = {"id": urllib.parse.unquote(p.username or ""), "encryption": "none"}
-    if flow := query.get("flow", [""])[0]:
+    stream = _build_stream_settings(query, host)
+    user: dict = {"id": uid, "encryption": "none"}
+    flow = (query.get("flow", [""])[0] or "").strip()
+    if flow and stream.get("security") == "reality" and stream.get("network") == "tcp":
         user["flow"] = flow
+
     return {
         "tag": tag,
         "protocol": "vless",
         "settings": {
-            "vnext": [{"address": p.hostname, "port": int(p.port or 443), "users": [user]}]
+            "vnext": [{"address": host, "port": port, "users": [user]}]
         },
-        "streamSettings": _build_stream_settings(query, p.hostname or ""),
+        "streamSettings": stream,
     }
 
 
-def parse_vmess_to_outbound(line: str, tag: str) -> dict:
+def parse_vmess_to_outbound(line: str, tag: str) -> Optional[dict]:
     b64 = line[8:].split("#")[0]
     b64 += "=" * (-len(b64) % 4)
     data = json.loads(base64.b64decode(b64).decode("utf-8", errors="ignore"))
-    raw_net = str(data.get("net", "tcp")).lower()
-    net = "ws" if raw_net == "websocket" else ("httpupgrade" if raw_net == "httpupgrade" else raw_net)
+    if not isinstance(data, dict):
+        return None
+
+    host = str(data.get("add", "")).strip().strip("[]")
+    port = int(data.get("port", 443))
+    uid = str(data.get("id", "")).strip()
+    if not host or not _valid_port(port) or not uid:
+        return None
+
+    net = _normalize_network(str(data.get("net", "tcp")))
+    sni = str(data.get("sni") or data.get("host") or host).strip()
+    path = str(data.get("path") or "/").strip() or "/"
+    h_host = str(data.get("host") or sni).strip()
+    fp = str(data.get("fp") or "chrome").strip()
+    aid = int(data.get("aid", 0) or 0)
+    tls_flag = str(data.get("tls", "")).strip().lower()
+
     stream: dict = {"network": net}
-    if data.get("tls") == "tls":
+    if tls_flag in ("tls", "1", "true"):
         stream["security"] = "tls"
         stream["tlsSettings"] = {
-            "serverName": data.get("sni") or data.get("host", ""),
+            "serverName": sni,
+            "fingerprint": fp or "chrome",
             "allowInsecure": True,
         }
+    else:
+        stream["security"] = "none"
+
     if net == "ws":
-        stream["wsSettings"] = {
-            "path": data.get("path", "/"),
-            "headers": {"Host": data.get("host", "")},
-        }
+        ws_cfg: dict = {"path": path}
+        if h_host:
+            ws_cfg["headers"] = {"Host": h_host}
+        stream["wsSettings"] = ws_cfg
     elif net == "httpupgrade":
-        stream["httpupgradeSettings"] = {
-            "path": data.get("path", "/"),
-            "host": data.get("host") or data.get("sni") or data.get("add", ""),
-        }
+        hu_cfg: dict = {"path": path}
+        if h_host:
+            hu_cfg["host"] = h_host
+        stream["httpupgradeSettings"] = hu_cfg
     elif net == "grpc":
-        stream["grpcSettings"] = {"serviceName": data.get("path", "")}
+        stream["grpcSettings"] = {"serviceName": path, "multiMode": False}
+    elif net == "http":
+        http_cfg: dict = {"path": path}
+        if h_host:
+            http_cfg["host"] = [h_host]
+        stream["httpSettings"] = http_cfg
+    elif net == "xhttp":
+        xh_cfg: dict = {"path": path}
+        if h_host:
+            xh_cfg["host"] = h_host
+        stream["xhttpSettings"] = xh_cfg
+
     return {
         "tag": tag,
         "protocol": "vmess",
         "settings": {
             "vnext": [
                 {
-                    "address": data.get("add"),
-                    "port": int(data.get("port", 443)),
+                    "address": host,
+                    "port": port,
                     "users": [
                         {
-                            "id": data.get("id"),
-                            "alterId": int(data.get("aid", 0) or 0),
+                            "id": uid,
+                            "alterId": aid,
                             "security": "auto",
                         }
                     ],
@@ -569,24 +643,39 @@ def parse_vmess_to_outbound(line: str, tag: str) -> dict:
     }
 
 
-def parse_trojan_to_outbound(line: str, tag: str) -> dict:
+def parse_trojan_to_outbound(line: str, tag: str) -> Optional[dict]:
     p = urllib.parse.urlparse(line)
+    host = (p.hostname or "").strip().strip("[]")
+    port = int(p.port or 443)
+    password = urllib.parse.unquote(p.username or "").strip()
+    if not host or not _valid_port(port) or not password:
+        return None
+
     query = urllib.parse.parse_qs(p.query)
     if "security" not in query:
         query["security"] = ["tls"]
+    stream = _build_stream_settings(query, host)
+    if stream.get("security") == "none":
+        stream["security"] = "tls"
+        stream["tlsSettings"] = {
+            "serverName": host,
+            "fingerprint": "chrome",
+            "allowInsecure": True,
+        }
+
     return {
         "tag": tag,
         "protocol": "trojan",
         "settings": {
             "servers": [
                 {
-                    "address": p.hostname,
-                    "port": int(p.port or 443),
-                    "password": urllib.parse.unquote(p.username or ""),
+                    "address": host,
+                    "port": port,
+                    "password": password,
                 }
             ]
         },
-        "streamSettings": _build_stream_settings(query, p.hostname or ""),
+        "streamSettings": stream,
     }
 
 
@@ -1062,7 +1151,7 @@ def test_and_measure_config(item: tuple[str, bool], started_at: float) -> Option
 
     outbound = _line_to_outbound(original)
     if not outbound:
-        log_diag(f"outbound parse failed for {host}:{port}")
+        log_diag(f"outbound parse/validation failed for {host}:{port}")
         return None
 
     socks_port = get_free_port()
