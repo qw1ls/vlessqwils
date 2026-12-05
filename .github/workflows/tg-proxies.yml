@@ -35,24 +35,24 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           PROXY_SOURCES: "https://raw.githubusercontent.com/qw1ls/vlessqwils/refs/heads/main/proxyTG.txt"
-          MAX_TCP_PING_MS: "1200"
-          SOCKS_TEST_TIMEOUT: "4.0"
-          TG_WORKERS: "40"
+          TELEGRAPH_CHECK_URL: "https://telegra.ph"
+          MAX_TCP_PING_MS: "3000"
+          SOCKS_TEST_TIMEOUT: "5.0"
+          TG_WORKERS: "50"
           TG_OUTPUT_FILE: "working_tg_proxies.txt"
-          TG_JSON_OUTPUT_FILE: "tg_proxies_clean.json"
         run: python tg_proxy_checker.py
 
       - name: Commit and push working TG proxies
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -f working_tg_proxies.txt tg_proxies_clean.json || true
+          git add -f working_tg_proxies.txt || true
           if ! git diff --staged --quiet; then
             git commit -m "chore: update working Telegram proxies"
             git fetch origin "${{ github.ref_name }}"
             git rebase "origin/${{ github.ref_name }}" || {
-              git checkout --ours working_tg_proxies.txt tg_proxies_clean.json || true
-              git add -f working_tg_proxies.txt tg_proxies_clean.json || true
+              git checkout --ours working_tg_proxies.txt || true
+              git add -f working_tg_proxies.txt || true
               git rebase --continue || git rebase --abort
             }
             git push
