@@ -1,115 +1,66 @@
-name: Update VPN configs
+name: Update VPN Subscription
 
 on:
   schedule:
-    - cron: "0 0 * * *"
-    - cron: "50 0 * * *"
-    - cron: "40 1 * * *"
-    - cron: "30 2 * * *"
-    - cron: "20 3 * * *"
-    - cron: "10 4 * * *"
-    - cron: "0 5 * * *"
-    - cron: "50 5 * * *"
-    - cron: "40 6 * * *"
-    - cron: "30 7 * * *"
-    - cron: "20 8 * * *"
-    - cron: "10 9 * * *"
-    - cron: "0 10 * * *"
-    - cron: "50 10 * * *"
-    - cron: "40 11 * * *"
-    - cron: "30 12 * * *"
-    - cron: "20 13 * * *"
-    - cron: "10 14 * * *"
-    - cron: "0 15 * * *"
-    - cron: "50 15 * * *"
-    - cron: "40 16 * * *"
-    - cron: "30 17 * * *"
-    - cron: "20 18 * * *"
-    - cron: "10 19 * * *"
-    - cron: "0 20 * * *"
-    - cron: "50 20 * * *"
-    - cron: "40 21 * * *"
-    - cron: "30 22 * * *"
-    - cron: "20 23 * * *"
+    - cron: "0 */3 * * *"
   workflow_dispatch:
 
 permissions:
   contents: write
 
-concurrency:
-  group: vpn-update
-  cancel-in-progress: true
-
 jobs:
-  update:
+  run-checker:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Python
+      - name: Setup Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install "requests[socks]"
+      - name: Install Python dependencies
+        run: pip install --upgrade pip requests urllib3
 
-      - name: Install Xray
+      - name: Install Xray-core
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -e
-          sudo bash -c "$(curl -L https://github.com/XTLS/Xray-install/raw/main/install-release.sh)" @ install
-          xray -version
+          ARCH=$(uname -m)
+          case "$ARCH" in
+            x86_64|amd64) ZIP_NAME="Xray-linux-64.zip" ;;
+            aarch64|arm64) ZIP_NAME="Xray-linux-arm64-v8a.zip" ;;
+            *) echo "Unsupported arch: $ARCH"; exit 1 ;;
+          esac
 
-      - name: Restore blacklist cache
-        uses: actions/cache@v4
-        with:
-          path: blacklist_local.txt
-          key: vpn-state-${{ github.run_id }}-${{ hashFiles('blacklist_local.txt') }}
-          restore-keys: |
-            vpn-state-
+          AUTH_HEADER=()
+          if [ -n "$GH_TOKEN" ]; then
+            AUTH_HEADER=(-H "Authorization: Bearer $GH_TOKEN")
+          fi
+
+          TAG=$(curl -fsSL "${AUTH_HEADER[@]}" -H "Accept: application/vnd.github+json" \
+            https://api.github.com/repos/XTLS/Xray-core/releases/latest \
+            | python3 -c "import sys, json; print(json.load(sys.stdin).get('tag_name', ''))" || true)
+
+          if [ -n "$TAG" ]; then
+            URL="https://github.com/XTLS/Xray-core/releases/download/${TAG}/${ZIP_NAME}"
+          else
+            URL="https://github.com/XTLS/Xray-core/releases/latest/download/${ZIP_NAME}"
+          fi
+
+          curl -fsSL -L "$URL" -o /tmp/xray.zip
+          unzip -o /tmp/xray.zip xray -d /usr/local/bin/
+          chmod +x /usr/local/bin/xray
+          rm -f /tmp/xray.zip
+          xray version
 
       - name: Run checker
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-          SOURCES_LIST_URL: https://raw.githubusercontent.com/qw1ls/qwilsVPN---UPDATE-/refs/heads/main/sources.txt
-          RU_EGRESS_PROXY: ${{ secrets.RU_EGRESS_PROXY }}
-          MAX_TCP_PING_MS: "500"
-          TIMEOUT_PER_URL: "3.5"
-          POP_APP_TIMEOUT: "4.0"
-          TSPU_CHECK_TIMEOUT: "3.5"
-          MAX_TSPU_LATENCY_MS: "1800"
-          FIFTH_CHECK_TIMEOUT: "3.0"
-          MAX_PROBE_LATENCY_MS: "1500"
-          SPEEDTEST_TIMEOUT: "4.5"
-          MIN_SPEED_MBPS: "2.0"
-          MIN_POP_APP_HITS: "4"
-          MAX_RS_SERVERS: "100"
-          PING_WORKERS: "100"
-          MAX_WORKERS: "28"
-          THIRD_CHECK_WORKERS: "20"
-          FOURTH_CHECK_WORKERS: "16"
-          FIFTH_CHECK_WORKERS: "14"
-          MAX_CANDIDATES: "0"
-          MAX_RUN_SECONDS: "1500"
-        run: python checker.py
-
-      - name: Commit and push working configs
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -f working_configs.txt blacklist_local.txt rs_json_configs rs_whitelist_domains.txt rs_routing_rules.json || true
-          if ! git diff --staged --quiet; then
-            git commit -m "chore: update @qw1lsVPN configs"
-            git fetch origin "${{ github.ref_name }}"
-            git rebase "origin/${{ github.ref_name }}" || {
-              git checkout --ours working_configs.txt blacklist_local.txt rs_whitelist_domains.txt rs_routing_rules.json || true
-              git add -f working_configs.txt blacklist_local.txt rs_json_configs rs_whitelist_domains.txt rs_routing_rules.json || true
-              git rebase --continue || git rebase --abort
-            }
-            git push
-          fi
+          BRANCH: ${{ github.ref_name }}
+        run: python3 checker.py
