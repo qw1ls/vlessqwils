@@ -28,11 +28,11 @@
       "settings": {
         "vnext": [
           {
-            "address": "82.39.171.12",
+            "address": "88.216.70.70",
             "port": 443,
             "users": [
               {
-                "id": "d65cc14c-f53f-4fe2-b262-97856601319c",
+                "id": "b20df7fd-d742-46c5-ac3e-849a56e812f6",
                 "encryption": "none",
                 "flow": "xtls-rprx-vision"
               }
@@ -42,13 +42,11 @@
       },
       "streamSettings": {
         "network": "tcp",
-        "security": "reality",
-        "realitySettings": {
+        "security": "tls",
+        "tlsSettings": {
+          "serverName": "app.streamru14.net",
           "fingerprint": "firefox",
-          "serverName": "yahoo.com",
-          "publicKey": "e2RLf57Li_-MDZGE9ss1BWPgP54mqRb5PfXhW2jcVVg",
-          "shortId": "c39cc7310a",
-          "spiderX": ""
+          "allowInsecure": false
         }
       }
     },

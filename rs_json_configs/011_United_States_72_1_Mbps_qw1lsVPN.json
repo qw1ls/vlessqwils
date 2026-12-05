@@ -24,23 +24,34 @@
   "outbounds": [
     {
       "tag": "proxy",
-      "protocol": "trojan",
+      "protocol": "vless",
       "settings": {
-        "servers": [
+        "vnext": [
           {
-            "address": "t06.emfast.top",
-            "port": 3756,
-            "password": "afb659e0-ffab-471e-b682-696f8c5b3c47"
+            "address": "xray-fqer2v7f-workspace-v5kuc1.cloady.io",
+            "port": 443,
+            "users": [
+              {
+                "id": "04716e85-9051-f320-8d18-a6e4396b80ac",
+                "encryption": "none"
+              }
+            ]
           }
         ]
       },
       "streamSettings": {
-        "network": "tcp",
+        "network": "ws",
         "security": "tls",
         "tlsSettings": {
-          "serverName": "t06.emfast.top",
+          "serverName": "xray-fqer2v7f-workspace-v5kuc1.cloady.io",
           "fingerprint": "chrome",
           "allowInsecure": false
+        },
+        "wsSettings": {
+          "path": "/ffeb22b7540ede98",
+          "headers": {
+            "Host": "xray-fqer2v7f-workspace-v5kuc1.cloady.io"
+          }
         }
       }
     },
