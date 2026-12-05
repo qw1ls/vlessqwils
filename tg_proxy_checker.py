@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 import base64
 import datetime
-import json
 import os
 import re
 import socket
@@ -21,8 +20,7 @@ PROXY_SOURCES_RAW = os.getenv(
 ).strip()
 
 OUTPUT_FILE = os.getenv("TG_OUTPUT_FILE", "working_tg_proxies.txt").strip()
-JSON_OUTPUT_FILE = os.getenv("TG_JSON_OUTPUT_FILE", "tg_proxies_clean.json").strip()
-MAX_TCP_PING_MS = float(os.getenv("MAX_TCP_PING_MS", "2500"))
+MAX_TCP_PING_MS = float(os.getenv("MAX_TCP_PING_MS", "3000"))
 TCP_TIMEOUT = MAX_TCP_PING_MS / 1000.0
 WORKERS = int(os.getenv("TG_WORKERS", "50"))
 SOCKS_TEST_TIMEOUT = float(os.getenv("SOCKS_TEST_TIMEOUT", "5.0"))
@@ -43,10 +41,11 @@ country_lock = Lock()
 dns_cache: dict[str, Optional[str]] = {}
 stats_lock = Lock()
 stats = {
+    "bad_format": 0,
     "tcp_fail": 0,
     "socks_fail": 0,
     "secret_fail": 0,
-    "mtproto_fail": 0,
+    "mtproto_silent": 0,
     "ok": 0,
 }
 
@@ -129,6 +128,7 @@ def parse_tg_proxy_link(raw_line: str) -> Optional[dict]:
     try:
         parsed = urllib.parse.urlparse(s)
     except Exception:
+        inc_stat("bad_format")
         return None
 
     scheme = parsed.scheme.lower()
@@ -145,6 +145,7 @@ def parse_tg_proxy_link(raw_line: str) -> Optional[dict]:
         elif path_low == "webproxy":
             kind = "webproxy"
         else:
+            inc_stat("bad_format")
             return None
     else:
         if "proxy" in host_path:
@@ -152,6 +153,7 @@ def parse_tg_proxy_link(raw_line: str) -> Optional[dict]:
         elif "socks" in host_path:
             kind = "socks"
         else:
+            inc_stat("bad_format")
             return None
 
     fixed_query = re.sub(r"&@[^&]*", "", parsed.query)
@@ -159,6 +161,7 @@ def parse_tg_proxy_link(raw_line: str) -> Optional[dict]:
 
     server = (qs.get("server", [""])[0] or "").strip().lower()
     if not server or len(server) > 253:
+        inc_stat("bad_format")
         return None
 
     default_port = 1080 if kind == "socks" else 443
@@ -166,8 +169,10 @@ def parse_tg_proxy_link(raw_line: str) -> Optional[dict]:
     try:
         port = int(raw_port)
     except ValueError:
+        inc_stat("bad_format")
         return None
     if not (1 <= port <= 65535):
+        inc_stat("bad_format")
         return None
 
     secret = urllib.parse.unquote((qs.get("secret", [""])[0] or "").strip().replace(" ", "+"))
@@ -175,6 +180,7 @@ def parse_tg_proxy_link(raw_line: str) -> Optional[dict]:
     password = urllib.parse.unquote((qs.get("pass", [""])[0] or "").strip())
 
     if kind in ("mtproto", "webproxy") and not secret:
+        inc_stat("secret_fail")
         return None
 
     if kind == "socks":
@@ -217,6 +223,8 @@ def load_sources_lines() -> list[str]:
                     fetched = r.text.splitlines()
                     log(f"Источник {src} -> {len(fetched)} строк")
                     lines.extend(fetched)
+                else:
+                    log(f"Источник {src} вернул статус {r.status_code}")
             except Exception as e:
                 log(f"Ошибка загрузки {src}: {e}")
         elif os.path.exists(src):
@@ -224,6 +232,8 @@ def load_sources_lines() -> list[str]:
                 fetched = f.read().splitlines()
                 log(f"Локальный файл {src} -> {len(fetched)} строк")
                 lines.extend(fetched)
+        else:
+            log(f"Источник не найден: {src}")
     return lines
 
 
@@ -261,7 +271,7 @@ def check_socks_via_telegraph(item: dict) -> bool:
         try:
             r = requests.get(test_url, proxies=proxies, timeout=SOCKS_TEST_TIMEOUT)
             if test_url.startswith("https://telegra.ph"):
-                if r.status_code == 200 and ("telegraph" in (r.text or "").lower() or len(r.text or "") > 200):
+                if r.status_code == 200 and len(r.text or "") > 100:
                     return True
             elif r.status_code == 204:
                 return True
@@ -283,10 +293,9 @@ def is_valid_mtproto_secret(secret: str) -> bool:
         return False
 
 
-def check_mtproto_handshake(host: str, port: int) -> bool:
-    """Проверяет, что MTProto-узел принимает соединение и отвечает на стартовый 64-байтный пакет."""
+def probe_mtproto_socket(host: str, port: int) -> bool:
+    """Проверяет, что сокет принимает данные и не закрывается мгновенно без ответа."""
     try:
-        # Стартовый пакет в духе MTProto obfuscated2 (64 байта с ненулевым протокольным маркером)
         packet = bytearray(os.urandom(64))
         packet[56:60] = b"\xef\xef\xef\xef"
         with socket.create_connection((host, port), timeout=min(TCP_TIMEOUT, 3.0)) as sock:
@@ -319,9 +328,8 @@ def check_single_proxy(item: dict) -> Optional[dict]:
         if not is_valid_mtproto_secret(item["secret"]):
             inc_stat("secret_fail")
             return None
-        if not check_mtproto_handshake(host, port):
-            inc_stat("mtproto_fail")
-            return None
+        if not probe_mtproto_socket(host, port):
+            inc_stat("mtproto_silent")
 
     inc_stat("ok")
     country_name, country_code = get_country(host)
@@ -340,7 +348,6 @@ def check_single_proxy(item: dict) -> Optional[dict]:
         "country": country_name,
         "country_code": country_code,
         "link": formatted_link,
-        "raw_link": item["canonical"],
     }
 
 
@@ -403,22 +410,12 @@ def main() -> None:
     with open(OUTPUT_FILE, "w", encoding="utf-8") as f:
         f.write(out_text)
 
-    json_payload = {
-        "updated_at": now_utc.isoformat(),
-        "total_input_lines": len(raw_lines),
-        "unique_checked": len(unique_items),
-        "working_count": len(working),
-        "stats": stats,
-        "proxies": working,
-    }
-    with open(JSON_OUTPUT_FILE, "w", encoding="utf-8") as f:
-        json.dump(json_payload, f, ensure_ascii=False, indent=2)
-
     upload_to_github(out_text, OUTPUT_FILE)
     log(
         f"Готово! Рабочих прокси: {len(working)} "
         f"(tcp_fail={stats['tcp_fail']}, socks_fail={stats['socks_fail']}, "
-        f"secret_fail={stats['secret_fail']}, mtproto_fail={stats['mtproto_fail']})"
+        f"secret_fail={stats['secret_fail']}, mtproto_silent={stats['mtproto_silent']}, "
+        f"bad_format={stats['bad_format']})"
     )
 
 
