@@ -674,7 +674,7 @@ def _spawn_xray(outbound: dict, socks_port: int):
             json.dump(config, f)
             path = f.name
         proc = subprocess.Popen(
-            ["xray", "-config", path],
+            ["xray", "run", "-config", path],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             preexec_fn=os.setsid,
@@ -702,7 +702,6 @@ def _stop_xray(proc, path) -> None:
 
 
 def check_white_domains_via_socks(socks_port: int, timeout: float = WHITE_DOMAIN_TIMEOUT) -> bool:
-    """Проверяет доступность доменов белого списка (порог WHITE_THRESHOLD из WHITE_TEST_DOMAINS)."""
     proxies = {
         "http": f"socks5h://127.0.0.1:{socks_port}",
         "https": f"socks5h://127.0.0.1:{socks_port}",
