@@ -19,8 +19,11 @@ from threading import Lock
 from typing import Optional
 
 import requests
+import urllib3
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
+
+urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 SOURCES_LIST_URL = os.getenv(
     "SOURCES_LIST_URL",
@@ -1141,7 +1144,7 @@ def fifth_step_stability_check(
         require_white_domains=is_white,
     ):
         return None
-    return line, spd
+    return line, spd, is_white
 
 
 def _extract_configs_from_bytes(raw: bytes, url_hint: str = "") -> list[str]:
@@ -1424,7 +1427,7 @@ def build_subscription_header(server_count: int) -> list[str]:
         "#profile-web-page-url: https://github.com/qw1ls/vlessqwils",
         "#support-url: https://t.me/qw1lsVPN",
         "#profile-title: pockompozor t.me/qw1lsVPN",
-        f"#announce: t.me/qw1lsVPN | {server_count} - серверов · последнее обновление: {time_str} {date_str}",
+        f"#announce: t.me/qw1lsVPN | {server_count} - серверов · последнее обновление: {time_str} {date_str} | white list при глушилках!",
     ]
 
 
