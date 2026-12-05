@@ -6,6 +6,7 @@ import json
 import os
 import random
 import re
+import shutil
 import signal
 import socket
 import statistics
@@ -89,7 +90,7 @@ THIRD_CHECK_WORKERS = int(os.getenv("THIRD_CHECK_WORKERS", "20"))
 FOURTH_CHECK_WORKERS = int(os.getenv("FOURTH_CHECK_WORKERS", "16"))
 FIFTH_CHECK_WORKERS = int(os.getenv("FIFTH_CHECK_WORKERS", "14"))
 FETCH_WORKERS = int(os.getenv("FETCH_WORKERS", "10"))
-XRAY_STARTUP_TIMEOUT = 2.0
+XRAY_STARTUP_TIMEOUT = 2.5
 
 MAX_CANDIDATES = int(os.getenv("MAX_CANDIDATES", "0"))
 MAX_RUN_SECONDS = int(os.getenv("MAX_RUN_SECONDS", "1500"))
@@ -173,6 +174,9 @@ ru_nodes_cache: Optional[list[str]] = None
 country_cache: dict[str, tuple[str, str]] = {}
 country_lock = Lock()
 dns_cache: dict[str, Optional[str]] = {}
+diag_lock = Lock()
+diag_shown = 0
+xray_bin_cache: Optional[str] = None
 
 _session = requests.Session()
 _session.headers.update(
@@ -190,6 +194,36 @@ _session.mount("https://", _adapter)
 
 def log(msg: str) -> None:
     print(f"[{datetime.datetime.now().strftime('%H:%M:%S')}] {msg}", flush=True)
+
+
+def log_diag(msg: str) -> None:
+    global diag_shown
+    with diag_lock:
+        if diag_shown < 8:
+            diag_shown += 1
+            log(f"[DIAG] {msg}")
+
+
+def find_xray_binary() -> Optional[str]:
+    global xray_bin_cache
+    if xray_bin_cache is not None:
+        return xray_bin_cache or None
+
+    candidates = [
+        os.environ.get("XRAY_BIN", "").strip(),
+        shutil.which("xray") or "",
+        os.path.join(os.path.dirname(os.path.abspath(__file__)), "xray"),
+        os.path.join(os.getcwd(), "xray"),
+        "/usr/local/bin/xray",
+        "/usr/bin/xray",
+    ]
+    for c in candidates:
+        if c and os.path.isfile(c) and os.access(c, os.X_OK):
+            xray_bin_cache = c
+            return c
+
+    xray_bin_cache = ""
+    return None
 
 
 def time_left(started_at: float) -> bool:
@@ -432,7 +466,7 @@ def _build_stream_settings(query: dict, fallback_host: str) -> dict:
         stream["tlsSettings"] = {
             "serverName": sni,
             "fingerprint": fp or "chrome",
-            "allowInsecure": False,
+            "allowInsecure": True,
         }
 
     if network == "ws":
@@ -499,7 +533,7 @@ def parse_vmess_to_outbound(line: str, tag: str) -> dict:
         stream["security"] = "tls"
         stream["tlsSettings"] = {
             "serverName": data.get("sni") or data.get("host", ""),
-            "allowInsecure": False,
+            "allowInsecure": True,
         }
     if net == "ws":
         stream["wsSettings"] = {
@@ -650,9 +684,11 @@ def get_free_port() -> int:
         return s.getsockname()[1]
 
 
-def wait_for_port(port: int, timeout: float = XRAY_STARTUP_TIMEOUT) -> bool:
+def wait_for_port(port: int, timeout: float = XRAY_STARTUP_TIMEOUT, proc: Optional[subprocess.Popen] = None) -> bool:
     deadline = time.time() + timeout
     while time.time() < deadline:
+        if proc is not None and proc.poll() is not None:
+            return False
         try:
             with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
                 s.settimeout(0.25)
@@ -664,23 +700,39 @@ def wait_for_port(port: int, timeout: float = XRAY_STARTUP_TIMEOUT) -> bool:
 
 
 def _spawn_xray(outbound: dict, socks_port: int):
+    xray_bin = find_xray_binary()
+    if not xray_bin:
+        log_diag("xray binary not found in PATH or standard folders")
+        return None, None
+
     config = {
-        "inbounds": [{"port": socks_port, "protocol": "socks", "settings": {"udp": False}}],
-        "outbounds": [outbound],
+        "inbounds": [
+            {
+                "listen": "127.0.0.1",
+                "port": socks_port,
+                "protocol": "socks",
+                "settings": {"udp": False},
+            }
+        ],
+        "outbounds": [
+            {**outbound, "tag": "proxy"},
+            {"protocol": "freedom", "tag": "direct"},
+        ],
         "log": {"loglevel": "none"},
     }
     try:
-        with tempfile.NamedTemporaryFile(mode="w", suffix=".json", delete=False) as f:
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".json", delete=False, encoding="utf-8") as f:
             json.dump(config, f)
             path = f.name
         proc = subprocess.Popen(
-            ["xray", "run", "-config", path],
+            [xray_bin, "run", "-config", path],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             preexec_fn=os.setsid,
         )
         return proc, path
-    except OSError:
+    except OSError as exc:
+        log_diag(f"failed to spawn xray ({xray_bin}): {exc}")
         return None, None
 
 
@@ -751,7 +803,7 @@ def detect_exit_location(line: str) -> tuple[str, str]:
 
     exit_ip: Optional[str] = None
     try:
-        if wait_for_port(socks_port):
+        if wait_for_port(socks_port, proc=proc):
             socks_proxies = {
                 "http": f"socks5h://127.0.0.1:{socks_port}",
                 "https": f"socks5h://127.0.0.1:{socks_port}",
@@ -932,7 +984,7 @@ def _run_xray_url_checks(
         return False
 
     try:
-        if not wait_for_port(socks_port):
+        if not wait_for_port(socks_port, proc=proc):
             add_to_blacklist_local(host, port)
             return False
 
@@ -1010,6 +1062,7 @@ def test_and_measure_config(item: tuple[str, bool], started_at: float) -> Option
 
     outbound = _line_to_outbound(original)
     if not outbound:
+        log_diag(f"outbound parse failed for {host}:{port}")
         return None
 
     socks_port = get_free_port()
@@ -1018,11 +1071,13 @@ def test_and_measure_config(item: tuple[str, bool], started_at: float) -> Option
         return None
 
     try:
-        if not wait_for_port(socks_port):
+        if not wait_for_port(socks_port, proc=proc):
+            log_diag(f"xray port {socks_port} not ready for {host}:{port} (rc={proc.poll()})")
             add_to_blacklist_local(host, port)
             return None
 
         if is_white and not check_white_domains_via_socks(socks_port):
+            log_diag(f"white domains failed for {host}:{port}")
             return None
 
         socks_proxies = {
@@ -1031,15 +1086,18 @@ def test_and_measure_config(item: tuple[str, bool], started_at: float) -> Option
         }
 
         probe_ok = False
+        last_exc = ""
         for url in BASE_TEST_URLS:
             try:
                 if _probe_url(url, TIMEOUT_PER_URL, proxies=socks_proxies):
                     probe_ok = True
                     break
-            except requests.RequestException:
+            except requests.RequestException as exc:
+                last_exc = f"{type(exc).__name__}: {exc}"
                 continue
 
         if not probe_ok:
+            log_diag(f"base probe failed for {host}:{port} -> {last_exc}")
             add_to_blacklist_local(host, port)
             return None
 
@@ -1064,7 +1122,10 @@ def test_and_measure_config(item: tuple[str, bool], started_at: float) -> Option
                         mbps = (downloaded * 8.0) / (elapsed * 1_000_000.0)
                         if MIN_SPEED_MBPS <= mbps <= MAX_SANE_SPEED_MBPS:
                             speeds.append(mbps)
-            except requests.RequestException:
+                        else:
+                            log_diag(f"speed out of bounds ({mbps:.2f} Mbps) for {host}:{port}")
+            except requests.RequestException as exc:
+                log_diag(f"speedtest failed for {host}:{port} -> {type(exc).__name__}: {exc}")
                 continue
 
         if not speeds:
@@ -1072,7 +1133,8 @@ def test_and_measure_config(item: tuple[str, bool], started_at: float) -> Option
             return None
 
         return original, round(statistics.median(speeds), 1), is_white
-    except Exception:
+    except Exception as exc:
+        log_diag(f"unexpected error on {host}:{port} -> {type(exc).__name__}: {exc}")
         add_to_blacklist_local(host, port)
         return None
     finally:
@@ -1432,6 +1494,9 @@ def build_subscription_header(server_count: int) -> list[str]:
 
 def main() -> None:
     started_at = time.monotonic()
+    xray_bin = find_xray_binary()
+    log(f"Xray бинарник: {xray_bin or 'НЕ НАЙДЕН'}")
+
     load_blacklist()
     whitelist_domains = load_whitelist_domains()
     log(f"Чёрный список: {len(blacklist_dict)} | Белый список доменов: {len(whitelist_domains)}")
