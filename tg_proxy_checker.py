@@ -22,10 +22,11 @@ PROXY_SOURCES_RAW = os.getenv(
 
 OUTPUT_FILE = os.getenv("TG_OUTPUT_FILE", "working_tg_proxies.txt").strip()
 JSON_OUTPUT_FILE = os.getenv("TG_JSON_OUTPUT_FILE", "tg_proxies_clean.json").strip()
-MAX_TCP_PING_MS = float(os.getenv("MAX_TCP_PING_MS", "1200"))
+MAX_TCP_PING_MS = float(os.getenv("MAX_TCP_PING_MS", "2500"))
 TCP_TIMEOUT = MAX_TCP_PING_MS / 1000.0
-WORKERS = int(os.getenv("TG_WORKERS", "40"))
-SOCKS_TEST_TIMEOUT = float(os.getenv("SOCKS_TEST_TIMEOUT", "4.0"))
+WORKERS = int(os.getenv("TG_WORKERS", "50"))
+SOCKS_TEST_TIMEOUT = float(os.getenv("SOCKS_TEST_TIMEOUT", "5.0"))
+TELEGRAPH_CHECK_URL = os.getenv("TELEGRAPH_CHECK_URL", "https://telegra.ph").strip()
 GITHUB_TOKEN = os.getenv("GITHUB_TOKEN", "").strip()
 GITHUB_REPOSITORY = os.getenv("GITHUB_REPOSITORY", "").strip()
 BRANCH = os.getenv("BRANCH", "main").strip()
@@ -33,13 +34,26 @@ BRANCH = os.getenv("BRANCH", "main").strip()
 _session = requests.Session()
 _session.headers.update({"User-Agent": "Mozilla/5.0", "Connection": "close"})
 _retry = Retry(total=1, backoff_factor=0.2, status_forcelist=[429, 500, 502, 503])
-_adapter = HTTPAdapter(max_retries=_retry, pool_connections=30, pool_maxsize=30)
+_adapter = HTTPAdapter(max_retries=_retry, pool_connections=40, pool_maxsize=40)
 _session.mount("http://", _adapter)
 _session.mount("https://", _adapter)
 
 country_cache: dict[str, tuple[str, str]] = {}
 country_lock = Lock()
 dns_cache: dict[str, Optional[str]] = {}
+stats_lock = Lock()
+stats = {
+    "tcp_fail": 0,
+    "socks_fail": 0,
+    "secret_fail": 0,
+    "mtproto_fail": 0,
+    "ok": 0,
+}
+
+
+def inc_stat(key: str) -> None:
+    with stats_lock:
+        stats[key] = stats.get(key, 0) + 1
 
 
 def log(msg: str) -> None:
@@ -140,7 +154,6 @@ def parse_tg_proxy_link(raw_line: str) -> Optional[dict]:
         else:
             return None
 
-    # Убираем мусор после &@ или пробелов в query
     fixed_query = re.sub(r"&@[^&]*", "", parsed.query)
     qs = urllib.parse.parse_qs(fixed_query, keep_blank_values=False)
 
@@ -219,14 +232,18 @@ def tcp_ping_ms(host: str, port: int) -> Optional[float]:
     for _ in range(2):
         try:
             t0 = time.perf_counter()
-            with socket.create_connection((host, port), timeout=TCP_TIMEOUT):
+            with socket.create_connection((host, port), timeout=TCP_TIMEOUT) as sock:
+                sock.settimeout(TCP_TIMEOUT)
                 times.append((time.perf_counter() - t0) * 1000.0)
         except OSError:
-            return None
-    return round(statistics.median(times), 1) if times else None
+            continue
+    if not times:
+        return None
+    med = round(statistics.median(times), 1)
+    return med if med <= MAX_TCP_PING_MS else None
 
 
-def check_socks_proxy(item: dict) -> bool:
+def check_socks_via_telegraph(item: dict) -> bool:
     host = item["server"]
     port = item["port"]
     user = item["user"]
@@ -240,10 +257,13 @@ def check_socks_proxy(item: dict) -> bool:
         "http": f"socks5h://{auth_url}{host}:{port}",
         "https": f"socks5h://{auth_url}{host}:{port}",
     }
-    for test_url in ("https://cp.cloudflare.com/generate_204", "https://www.gstatic.com/generate_204"):
+    for test_url in (TELEGRAPH_CHECK_URL, "https://cp.cloudflare.com/generate_204"):
         try:
             r = requests.get(test_url, proxies=proxies, timeout=SOCKS_TEST_TIMEOUT)
-            if r.status_code == 204:
+            if test_url.startswith("https://telegra.ph"):
+                if r.status_code == 200 and ("telegraph" in (r.text or "").lower() or len(r.text or "") > 200):
+                    return True
+            elif r.status_code == 204:
                 return True
         except Exception:
             continue
@@ -253,7 +273,6 @@ def check_socks_proxy(item: dict) -> bool:
 def is_valid_mtproto_secret(secret: str) -> bool:
     if not secret:
         return False
-    # hex secret (обычно 32+ символов) или base64 secret (например 7nnn... или EERigv...)
     if re.fullmatch(r"[0-9a-fA-F]{32,}", secret):
         return True
     try:
@@ -264,24 +283,47 @@ def is_valid_mtproto_secret(secret: str) -> bool:
         return False
 
 
+def check_mtproto_handshake(host: str, port: int) -> bool:
+    """Проверяет, что MTProto-узел принимает соединение и отвечает на стартовый 64-байтный пакет."""
+    try:
+        # Стартовый пакет в духе MTProto obfuscated2 (64 байта с ненулевым протокольным маркером)
+        packet = bytearray(os.urandom(64))
+        packet[56:60] = b"\xef\xef\xef\xef"
+        with socket.create_connection((host, port), timeout=min(TCP_TIMEOUT, 3.0)) as sock:
+            sock.settimeout(min(TCP_TIMEOUT, 3.0))
+            sock.sendall(bytes(packet))
+            resp = sock.recv(64)
+            return len(resp) > 0
+    except OSError:
+        return False
+
+
 def check_single_proxy(item: dict) -> Optional[dict]:
     host = item["server"]
     port = item["port"]
 
     if host in ("0.0.0.0", "127.0.0.1", "localhost"):
+        inc_stat("tcp_fail")
         return None
 
     ping = tcp_ping_ms(host, port)
-    if ping is None or ping > MAX_TCP_PING_MS:
+    if ping is None:
+        inc_stat("tcp_fail")
         return None
 
     if item["kind"] == "socks":
-        if not check_socks_proxy(item):
+        if not check_socks_via_telegraph(item):
+            inc_stat("socks_fail")
             return None
     else:
         if not is_valid_mtproto_secret(item["secret"]):
+            inc_stat("secret_fail")
+            return None
+        if not check_mtproto_handshake(host, port):
+            inc_stat("mtproto_fail")
             return None
 
+    inc_stat("ok")
     country_name, country_code = get_country(host)
     flag = country_code_to_flag(country_code)
     country_label = f"{flag} {country_name}".strip()
@@ -366,13 +408,18 @@ def main() -> None:
         "total_input_lines": len(raw_lines),
         "unique_checked": len(unique_items),
         "working_count": len(working),
+        "stats": stats,
         "proxies": working,
     }
     with open(JSON_OUTPUT_FILE, "w", encoding="utf-8") as f:
         json.dump(json_payload, f, ensure_ascii=False, indent=2)
 
     upload_to_github(out_text, OUTPUT_FILE)
-    log(f"Готово! Рабочих прокси: {len(working)} (сохранено в {OUTPUT_FILE} и {JSON_OUTPUT_FILE})")
+    log(
+        f"Готово! Рабочих прокси: {len(working)} "
+        f"(tcp_fail={stats['tcp_fail']}, socks_fail={stats['socks_fail']}, "
+        f"secret_fail={stats['secret_fail']}, mtproto_fail={stats['mtproto_fail']})"
+    )
 
 
 if __name__ == "__main__":
