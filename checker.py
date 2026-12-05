@@ -24,7 +24,7 @@ from urllib3.util.retry import Retry
 
 SOURCES_LIST_URL = os.getenv(
     "SOURCES_LIST_URL",
-    "https://raw.githubusercontent.com/qw1ls/qwilsVPN---UPDATE-/refs/heads/main/sources.txt",
+    "https://raw.githubusercontent.com/qw1ls/vlessqwils/refs/heads/main/sources.txt",
 )
 WHITELIST_URL = os.getenv("WHITELIST_URL", "").strip()
 
@@ -51,7 +51,17 @@ MAX_RS_SERVERS = int(os.getenv("MAX_RS_SERVERS", "100"))
 BLACKLIST_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "blacklist_local.txt")
 
 TAG_HANDLE = "@qw1lsVPN"
+EU_FLAG = "🇪🇺"
 BLACKLIST_AGE_LIMIT = int(os.getenv("BLACKLIST_AGE_LIMIT", str(45 * 60)))
+
+WHITE_TEST_DOMAINS = [
+    "www.youtube.com",
+    "discord.com",
+    "web.telegram.org",
+    "www.google.com",
+]
+WHITE_THRESHOLD = int(os.getenv("WHITE_THRESHOLD", "2"))
+WHITE_DOMAIN_TIMEOUT = float(os.getenv("WHITE_DOMAIN_TIMEOUT", "4.0"))
 
 TIMEOUT_PER_URL = float(os.getenv("TIMEOUT_PER_URL", "4.0"))
 POP_APP_TIMEOUT = float(os.getenv("POP_APP_TIMEOUT", "4.5"))
@@ -283,44 +293,6 @@ def get_country_by_ip_or_host(target: str) -> tuple[str, str]:
     with country_lock:
         country_cache[ip] = res
     return res
-
-
-def detect_exit_location(line: str) -> tuple[str, str]:
-    hp = extract_host_port(line)
-    fallback_host = hp[0] if hp else ""
-    outbound = _line_to_outbound(line)
-    if not outbound:
-        return get_country_by_ip_or_host(fallback_host)
-
-    socks_port = get_free_port()
-    proc, cfg = _spawn_xray(outbound, socks_port)
-    if not proc:
-        return get_country_by_ip_or_host(fallback_host)
-
-    exit_ip: Optional[str] = None
-    try:
-        if wait_for_port(socks_port):
-            socks_proxies = {
-                "http": f"socks5h://127.0.0.1:{socks_port}",
-                "https": f"socks5h://127.0.0.1:{socks_port}",
-            }
-            for ip_url in ("https://api.ipify.org", "https://ifconfig.me/ip", "https://icanhazip.com"):
-                try:
-                    r = requests.get(ip_url, proxies=socks_proxies, timeout=3.0)
-                    cand = (r.text or "").strip()
-                    if r.status_code == 200 and cand and len(cand) <= 64:
-                        exit_ip = cand
-                        break
-                except requests.RequestException:
-                    continue
-    finally:
-        _stop_xray(proc, cfg)
-
-    if exit_ip:
-        loc = get_country_by_ip_or_host(exit_ip)
-        if loc[1]:
-            return loc
-    return get_country_by_ip_or_host(fallback_host)
 
 
 def load_blacklist() -> None:
@@ -615,7 +587,7 @@ def build_xray_config_with_whitelist(line: str, whitelist_domains: list[str], ti
         return None
 
     domain_entries = build_whitelist_domains_list(whitelist_domains)
-    cfg = {
+    return {
         "remarks": title,
         "ps": title,
         "log": {"loglevel": "warning"},
@@ -656,7 +628,6 @@ def build_xray_config_with_whitelist(line: str, whitelist_domains: list[str], ti
             ],
         },
     }
-    return cfg
 
 
 def tcp_ping(host: str, port: int) -> Optional[float]:
@@ -725,6 +696,81 @@ def _stop_xray(proc, path) -> None:
             os.unlink(path)
         except OSError:
             pass
+
+
+def check_white_domains_via_socks(socks_port: int, timeout: float = WHITE_DOMAIN_TIMEOUT) -> bool:
+    """Проверяет доступность доменов белого списка (порог WHITE_THRESHOLD из WHITE_TEST_DOMAINS)."""
+    proxies = {
+        "http": f"socks5h://127.0.0.1:{socks_port}",
+        "https": f"socks5h://127.0.0.1:{socks_port}",
+    }
+    headers = {
+        "User-Agent": (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+            "AppleWebKit/537.36 (KHTML, like Gecko) "
+            "Chrome/124.0.0.0 Safari/537.36"
+        ),
+        "Accept": "text/html,application/xhtml+xml,*/*",
+    }
+    success = 0
+    total = len(WHITE_TEST_DOMAINS)
+    for idx, domain in enumerate(WHITE_TEST_DOMAINS):
+        if success >= WHITE_THRESHOLD:
+            return True
+        if success + (total - idx) < WHITE_THRESHOLD:
+            return False
+        try:
+            resp = requests.get(
+                f"https://{domain}/",
+                proxies=proxies,
+                timeout=timeout,
+                allow_redirects=True,
+                verify=False,
+                headers=headers,
+            )
+            if resp.status_code < 600:
+                success += 1
+        except Exception:
+            continue
+    return success >= WHITE_THRESHOLD
+
+
+def detect_exit_location(line: str) -> tuple[str, str]:
+    hp = extract_host_port(line)
+    fallback_host = hp[0] if hp else ""
+    outbound = _line_to_outbound(line)
+    if not outbound:
+        return get_country_by_ip_or_host(fallback_host)
+
+    socks_port = get_free_port()
+    proc, cfg = _spawn_xray(outbound, socks_port)
+    if not proc:
+        return get_country_by_ip_or_host(fallback_host)
+
+    exit_ip: Optional[str] = None
+    try:
+        if wait_for_port(socks_port):
+            socks_proxies = {
+                "http": f"socks5h://127.0.0.1:{socks_port}",
+                "https": f"socks5h://127.0.0.1:{socks_port}",
+            }
+            for ip_url in ("https://api.ipify.org", "https://ifconfig.me/ip", "https://icanhazip.com"):
+                try:
+                    r = requests.get(ip_url, proxies=socks_proxies, timeout=3.0)
+                    cand = (r.text or "").strip()
+                    if r.status_code == 200 and cand and len(cand) <= 64:
+                        exit_ip = cand
+                        break
+                except requests.RequestException:
+                    continue
+    finally:
+        _stop_xray(proc, cfg)
+
+    if exit_ip:
+        loc = get_country_by_ip_or_host(exit_ip)
+        if loc[1]:
+            return loc
+    return get_country_by_ip_or_host(fallback_host)
 
 
 def _get_checkhost_ru_nodes() -> list[str]:
@@ -863,6 +909,7 @@ def _run_xray_url_checks(
     started_at: float,
     max_latency_ms: Optional[float] = None,
     check_ru_proxy: bool = False,
+    require_white_domains: bool = False,
 ) -> bool:
     if not time_left(started_at):
         return False
@@ -885,6 +932,9 @@ def _run_xray_url_checks(
     try:
         if not wait_for_port(socks_port):
             add_to_blacklist_local(host, port)
+            return False
+
+        if require_white_domains and not check_white_domains_via_socks(socks_port):
             return False
 
         socks_proxies = {
@@ -924,7 +974,8 @@ def _run_xray_url_checks(
         _stop_xray(proc, cfg)
 
 
-def quick_reachability_check(line: str) -> Optional[str]:
+def quick_reachability_check(item: tuple[str, bool]) -> Optional[tuple[str, bool]]:
+    line, is_white = item
     original = line.strip()
     hp = extract_host_port(original)
     if not hp:
@@ -938,10 +989,11 @@ def quick_reachability_check(line: str) -> Optional[str]:
     if ping is None or ping > MAX_TCP_PING_MS:
         add_to_blacklist_local(host, port)
         return None
-    return original
+    return original, is_white
 
 
-def test_and_measure_config(line: str, started_at: float) -> Optional[tuple[str, float]]:
+def test_and_measure_config(item: tuple[str, bool], started_at: float) -> Optional[tuple[str, float, bool]]:
+    line, is_white = item
     if not time_left(started_at):
         return None
     original = line.strip()
@@ -966,6 +1018,9 @@ def test_and_measure_config(line: str, started_at: float) -> Optional[tuple[str,
     try:
         if not wait_for_port(socks_port):
             add_to_blacklist_local(host, port)
+            return None
+
+        if is_white and not check_white_domains_via_socks(socks_port):
             return None
 
         socks_proxies = {
@@ -1014,7 +1069,7 @@ def test_and_measure_config(line: str, started_at: float) -> Optional[tuple[str,
             add_to_blacklist_local(host, port)
             return None
 
-        return original, round(statistics.median(speeds), 1)
+        return original, round(statistics.median(speeds), 1), is_white
     except Exception:
         add_to_blacklist_local(host, port)
         return None
@@ -1022,8 +1077,8 @@ def test_and_measure_config(line: str, started_at: float) -> Optional[tuple[str,
         _stop_xray(proc, cfg)
 
 
-def pop_apps_check(item: tuple[str, float], ru_proxy_active: bool, started_at: float) -> Optional[tuple[str, float]]:
-    line, spd = item
+def pop_apps_check(item: tuple[str, float, bool], ru_proxy_active: bool, started_at: float) -> Optional[tuple[str, float, bool]]:
+    line, spd, is_white = item
     hp = extract_host_port(line)
     if not hp:
         return None
@@ -1041,17 +1096,18 @@ def pop_apps_check(item: tuple[str, float], ru_proxy_active: bool, started_at: f
         ru_proxy_active=ru_proxy_active,
         started_at=started_at,
         check_ru_proxy=False,
+        require_white_domains=is_white,
     ):
-        return line, spd
+        return line, spd, is_white
     return None
 
 
 def tspu_bypass_check_4th_step(
-    item: tuple[str, float],
+    item: tuple[str, float, bool],
     ru_proxy_active: bool,
     started_at: float,
-) -> Optional[tuple[str, float]]:
-    line, spd = item
+) -> Optional[tuple[str, float, bool]]:
+    line, spd, is_white = item
     if _run_xray_url_checks(
         line=line,
         checks=TSPU_CHECKS,
@@ -1061,17 +1117,18 @@ def tspu_bypass_check_4th_step(
         started_at=started_at,
         max_latency_ms=MAX_TSPU_LATENCY_MS,
         check_ru_proxy=False,
+        require_white_domains=is_white,
     ):
-        return line, spd
+        return line, spd, is_white
     return None
 
 
 def fifth_step_stability_check(
-    item: tuple[str, float],
+    item: tuple[str, float, bool],
     ru_proxy_active: bool,
     started_at: float,
-) -> Optional[tuple[str, float]]:
-    line, spd = item
+) -> Optional[tuple[str, float, bool]]:
+    line, spd, is_white = item
     if not _run_xray_url_checks(
         line=line,
         checks=FIFTH_STEP_CHECKS,
@@ -1081,6 +1138,7 @@ def fifth_step_stability_check(
         started_at=started_at,
         max_latency_ms=MAX_PROBE_LATENCY_MS,
         check_ru_proxy=False,
+        require_white_domains=is_white,
     ):
         return None
     return line, spd
@@ -1160,47 +1218,71 @@ def fetch_configs_from_source(url: str) -> list[str]:
     return unique_lines
 
 
-def get_sources() -> list[str]:
+def get_sources() -> list[tuple[str, bool]]:
     resp = _session.get(SOURCES_LIST_URL, timeout=12)
     resp.raise_for_status()
-    urls = []
+    entries: list[tuple[str, bool]] = []
+    is_white_section = False
+
     for line in resp.text.splitlines():
-        line = line.strip()
-        if not line or line.startswith("#"):
+        raw_line = line.strip()
+        if not raw_line:
             continue
-        for part in line.split():
+        low_line = raw_line.lower()
+        if raw_line.startswith("#"):
+            if "white list" in low_line or "whitelist" in low_line:
+                is_white_section = True
+            continue
+        for part in raw_line.split():
             if part and not part.startswith("#"):
-                urls.append(part.strip())
-    log(f"Загружено {len(urls)} источников из {SOURCES_LIST_URL}")
-    return urls
+                entries.append((part.strip(), is_white_section))
+
+    white_cnt = sum(1 for _, w in entries if w)
+    log(
+        f"Загружено {len(entries)} источников из {SOURCES_LIST_URL} "
+        f"(обычных: {len(entries) - white_cnt}, # white list: {white_cnt})"
+    )
+    return entries
 
 
-def fetch_all_configs_dedup() -> list[str]:
-    all_cfgs = []
+def fetch_all_configs_dedup() -> list[tuple[str, bool]]:
+    all_cfgs: list[tuple[str, bool]] = []
     source_list = get_sources()
     with ThreadPoolExecutor(max_workers=FETCH_WORKERS) as ex:
-        futures = {ex.submit(fetch_configs_from_source, src): src for src in source_list}
+        futures = {ex.submit(fetch_configs_from_source, src): (src, is_w) for src, is_w in source_list}
         for future in as_completed(futures):
-            src = futures[future]
+            src, is_w = futures[future]
             try:
                 cfgs = future.result()
             except Exception:
                 cfgs = []
-            log(f"{src} -> {len(cfgs)} конфигов")
-            all_cfgs.extend(cfgs)
+            tag_w = " [WHITE]" if is_w else ""
+            log(f"{src}{tag_w} -> {len(cfgs)} конфигов")
+            for c in cfgs:
+                all_cfgs.append((c, is_w))
 
     log(f"Собрано {len(all_cfgs)} сырых конфигов. Жёстко удаляем дубликаты...")
-    unique_by_hp: dict[tuple[str, int], str] = {}
-    unique_by_key: dict[str, str] = {}
-    for cfg in all_cfgs:
+    unique_by_hp: dict[tuple[str, int], tuple[str, bool]] = {}
+    unique_by_key: dict[str, tuple[str, bool]] = {}
+    for cfg, is_w in all_cfgs:
         hp = extract_host_port(cfg)
         dkey = dedup_key(cfg)
         if not hp or not dkey:
             continue
-        if hp in unique_by_hp or dkey in unique_by_key:
+        if hp in unique_by_hp:
+            prev_cfg, prev_w = unique_by_hp[hp]
+            if is_w and not prev_w:
+                unique_by_hp[hp] = (prev_cfg, True)
+                if dkey in unique_by_key:
+                    unique_by_key[dkey] = (prev_cfg, True)
             continue
-        unique_by_hp[hp] = cfg
-        unique_by_key[dkey] = cfg
+        if dkey in unique_by_key:
+            prev_cfg, prev_w = unique_by_key[dkey]
+            if is_w and not prev_w:
+                unique_by_key[dkey] = (prev_cfg, True)
+            continue
+        unique_by_hp[hp] = (cfg, is_w)
+        unique_by_key[dkey] = (cfg, is_w)
 
     configs = list(unique_by_key.values())
     log(f"Уникальных конфигов после очистки дублей: {len(configs)}")
@@ -1230,6 +1312,15 @@ def rename_config_with_label(line: str, label: str, rs_whitelist: bool = False) 
             cleaned = f"{cleaned}{sep}rs_wl=1"
 
     return f"{cleaned}#{urllib.parse.quote(label, safe='')}"
+
+
+def format_server_label(idx: int, spd: float, country_display: str, is_white: bool) -> tuple[str, bool]:
+    if is_white:
+        return f"{EU_FLAG} white list | {country_display} | {spd:.1f} Mbps | {TAG_HANDLE}", True
+    is_rs = idx < MAX_RS_SERVERS
+    prefix = "⚡ " if idx < 3 else ""
+    rs_prefix = "РС | " if is_rs else ""
+    return f"{rs_prefix}{prefix}{country_display} | {spd:.1f} Mbps | {TAG_HANDLE}", is_rs
 
 
 def save_rs_whitelist_artifacts(
@@ -1359,9 +1450,9 @@ def main() -> None:
     total = len(configs)
     log(f"Шаг 1/5: TCP-пинг ({PING_WORKERS} потоков, лимит {MAX_TCP_PING_MS} мс) для {total} конфигов...")
 
-    alive = []
+    alive: list[tuple[str, bool]] = []
     with ThreadPoolExecutor(max_workers=PING_WORKERS) as ex:
-        futures = {ex.submit(quick_reachability_check, c): c for c in configs}
+        futures = {ex.submit(quick_reachability_check, item): item for item in configs}
         for i, future in enumerate(as_completed(futures), 1):
             try:
                 res = future.result()
@@ -1378,9 +1469,9 @@ def main() -> None:
         return
 
     log(f"Шаг 2/5: Xray-тест и скорость >= {MIN_SPEED_MBPS} Mbps ({len(alive)} конфигов, {MAX_WORKERS} потоков)...")
-    measured: list[tuple[str, float]] = []
+    measured: list[tuple[str, float, bool]] = []
     with ThreadPoolExecutor(max_workers=MAX_WORKERS) as ex:
-        futures = {ex.submit(test_and_measure_config, c, started_at): c for c in alive}
+        futures = {ex.submit(test_and_measure_config, item, started_at): item for item in alive}
         done = 0
         for future in as_completed(futures):
             done += 1
@@ -1408,7 +1499,7 @@ def main() -> None:
         f"Шаг 3/5: Проверка сервисов ({app_names}) "
         f"в {THIRD_CHECK_WORKERS} потоках (нужно >= {MIN_POP_APP_HITS}/{len(POP_APP_CHECKS)})..."
     )
-    checked_apps: list[tuple[str, float]] = []
+    checked_apps: list[tuple[str, float, bool]] = []
     with ThreadPoolExecutor(max_workers=THIRD_CHECK_WORKERS) as ex:
         futures = {ex.submit(pop_apps_check, item, ru_proxy_active, started_at): item for item in measured}
         done_apps = 0
@@ -1437,7 +1528,7 @@ def main() -> None:
         f"Шаг 4/5: Проверка обхода ТСПУ и блокировок ({len(checked_apps)} конфигов, "
         f"нужно >= {MIN_TSPU_HITS}/{len(TSPU_CHECKS)}, <= {MAX_TSPU_LATENCY_MS:.0f} мс, {FOURTH_CHECK_WORKERS} потоков)..."
     )
-    checked_tspu: list[tuple[str, float]] = []
+    checked_tspu: list[tuple[str, float, bool]] = []
     with ThreadPoolExecutor(max_workers=FOURTH_CHECK_WORKERS) as ex:
         futures = {
             ex.submit(tspu_bypass_check_4th_step, item, ru_proxy_active, started_at): item
@@ -1469,7 +1560,7 @@ def main() -> None:
         f"Шаг 5/5: Контрольная проверка стабильности и отклика (<= {MAX_PROBE_LATENCY_MS:.0f} мс, "
         f"нужно >= {MIN_FIFTH_HITS}/{len(FIFTH_STEP_CHECKS)}, {len(checked_tspu)} конфигов, {FIFTH_CHECK_WORKERS} потоков)..."
     )
-    checked: list[tuple[str, float]] = []
+    checked: list[tuple[str, float, bool]] = []
     with ThreadPoolExecutor(max_workers=FIFTH_CHECK_WORKERS) as ex:
         futures = {
             ex.submit(fifth_step_stability_check, item, ru_proxy_active, started_at): item
@@ -1493,15 +1584,15 @@ def main() -> None:
         log("Ни один сервер не прошёл шаг 5 — файл не перезаписан.")
         return
 
-    located: list[tuple[float, str, str, str]] = []
+    located: list[tuple[float, str, str, bool]] = []
     with ThreadPoolExecutor(max_workers=12) as ex:
         fut_map = {
-            ex.submit(detect_exit_location, line): (line, spd)
-            for line, spd in checked
+            ex.submit(detect_exit_location, line): (line, spd, is_w)
+            for line, spd, is_w in checked
             if spd >= MIN_SPEED_MBPS and time_left(started_at)
         }
         for fut in as_completed(fut_map):
-            line, spd = fut_map[fut]
+            line, spd, is_w = fut_map[fut]
             try:
                 country_name, country_code = fut.result()
             except Exception:
@@ -1510,18 +1601,15 @@ def main() -> None:
                 continue
             flag = country_code_to_flag(country_code)
             country_display = f"{flag} {country_name}".strip()
-            located.append((spd, country_display, line, country_display))
+            located.append((spd, country_display, line, is_w))
 
     located.sort(key=lambda x: x[0], reverse=True)
 
     final_configs: list[str] = []
     rs_items_for_json: list[tuple[str, str, float]] = []
 
-    for idx, (spd, country_display, line, _) in enumerate(located):
-        is_rs = idx < MAX_RS_SERVERS
-        prefix = "⚡ " if idx < 3 else ""
-        rs_prefix = "РС | " if is_rs else ""
-        label = f"{rs_prefix}{prefix}{country_display} | {spd:.1f} Mbps | {TAG_HANDLE}"
+    for idx, (spd, country_display, line, is_w) in enumerate(located):
+        label, is_rs = format_server_label(idx, spd, country_display, is_w)
         final_configs.append(rename_config_with_label(line, label, rs_whitelist=is_rs))
         if is_rs:
             rs_items_for_json.append((line, label, spd))
