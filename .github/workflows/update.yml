@@ -1,15 +1,15 @@
-name: Update VPN Subscription
+name: Update VPN Configs
 
 on:
   schedule:
-    - cron: "0 */3 * * *"
+    - cron: "*/45 * * * *"
   workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
-  run-checker:
+  update:
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -20,47 +20,43 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: "3.11"
 
       - name: Install Python dependencies
-        run: pip install --upgrade pip requests urllib3
+        run: |
+          python -m pip install --upgrade pip
+          pip install "requests[socks]" urllib3
 
       - name: Install Xray-core
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          set -e
-          ARCH=$(uname -m)
-          case "$ARCH" in
-            x86_64|amd64) ZIP_NAME="Xray-linux-64.zip" ;;
-            aarch64|arm64) ZIP_NAME="Xray-linux-arm64-v8a.zip" ;;
-            *) echo "Unsupported arch: $ARCH"; exit 1 ;;
-          esac
-
-          AUTH_HEADER=()
-          if [ -n "$GH_TOKEN" ]; then
-            AUTH_HEADER=(-H "Authorization: Bearer $GH_TOKEN")
+          XRAY_VER=$(curl -s https://api.github.com/repos/XTLS/Xray-core/releases/latest | grep '"tag_name":' | sed -E 's/.*"([^"]+)".*/\1/')
+          if [ -z "$XRAY_VER" ]; then
+            XRAY_VER="v25.10.15"
           fi
-
-          TAG=$(curl -fsSL "${AUTH_HEADER[@]}" -H "Accept: application/vnd.github+json" \
-            https://api.github.com/repos/XTLS/Xray-core/releases/latest \
-            | python3 -c "import sys, json; print(json.load(sys.stdin).get('tag_name', ''))" || true)
-
-          if [ -n "$TAG" ]; then
-            URL="https://github.com/XTLS/Xray-core/releases/download/${TAG}/${ZIP_NAME}"
-          else
-            URL="https://github.com/XTLS/Xray-core/releases/latest/download/${ZIP_NAME}"
-          fi
-
-          curl -fsSL -L "$URL" -o /tmp/xray.zip
-          unzip -o /tmp/xray.zip xray -d /usr/local/bin/
-          chmod +x /usr/local/bin/xray
-          rm -f /tmp/xray.zip
+          curl -fsSL "https://github.com/XTLS/Xray-core/releases/download/${XRAY_VER}/Xray-linux-64.zip" -o /tmp/xray.zip
+          unzip -o /tmp/xray.zip -d /tmp/xray_bin
+          sudo install -m 0755 /tmp/xray_bin/xray /usr/local/bin/xray
           xray version
 
       - name: Run checker
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-          BRANCH: ${{ github.ref_name }}
-        run: python3 checker.py
+          BRANCH: main
+          MAX_RUN_SECONDS: "1500"
+          MAX_WORKERS: "28"
+          PING_WORKERS: "100"
+        run: |
+          python3 checker.py
+
+      - name: Commit and push results
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if ! git diff --staged --quiet; then
+            git commit -m "chore: update working configs ($(date -u '+%Y-%m-%d %H:%M UTC'))"
+            git push
+          else
+            echo "No changes to commit"
+          fi
