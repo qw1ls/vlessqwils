@@ -32,13 +32,13 @@ SOURCES_LIST_URL = os.getenv(
 )
 WHITELIST_URL = os.getenv("WHITELIST_URL", "").strip()
 
-_RAW_RU_PROXY = os.getenv("RU_EGRESS_PROXY", "188.130.209.213").strip()
+_RAW_RU_PROXY = os.getenv("RU_EGRESS_PROXY", "").strip()
 if _RAW_RU_PROXY and "://" not in _RAW_RU_PROXY:
     RU_EGRESS_PROXY = f"socks5://{_RAW_RU_PROXY}:1080"
 else:
     RU_EGRESS_PROXY = _RAW_RU_PROXY
 
-USE_RU_PROXY_FOR_CHECKS = os.getenv("USE_RU_PROXY_FOR_CHECKS", "1").strip() in ("1", "true", "yes")
+USE_RU_PROXY_FOR_CHECKS = os.getenv("USE_RU_PROXY_FOR_CHECKS", "0").strip() in ("1", "true", "yes")
 USE_CHECKHOST_API = os.getenv("USE_CHECKHOST_API", "1").strip() in ("1", "true", "yes")
 CHECKHOST_RU_ONLY = os.getenv("CHECKHOST_RU_ONLY", "1").strip() in ("1", "true", "yes")
 
@@ -166,8 +166,6 @@ SPEEDTEST_URLS = [
 ]
 BLOCKED_COUNTRIES = {"JP", "VN", "AF", "IR", "TM", "CN", "KR"}
 
-SUPPORTED_NETWORKS = {"tcp", "ws", "grpc", "http", "httpupgrade", "xhttp"}
-
 blacklist_dict: dict[tuple[str, int], int] = {}
 blacklist_lock = Lock()
 checkhost_cache: dict[str, bool] = {}
@@ -201,7 +199,7 @@ def log(msg: str) -> None:
 def log_diag(msg: str) -> None:
     global diag_shown
     with diag_lock:
-        if diag_shown < 10:
+        if diag_shown < 12:
             diag_shown += 1
             log(f"[DIAG] {msg}")
 
@@ -468,19 +466,17 @@ def _normalize_network(raw_net: str) -> str:
         return "http"
     if n in ("xhttp", "splithttp"):
         return "xhttp"
-    if n in ("raw", "tcp"):
-        return "tcp"
     return "tcp"
 
 
 def _build_stream_settings(query: dict, fallback_host: str) -> dict:
-    network = _normalize_network((query.get("type", ["tcp"])[0] or "tcp"))
+    network = _normalize_network(query.get("type", ["tcp"])[0] or "tcp")
     security = (query.get("security", ["none"])[0] or "none").strip().lower()
     sni = (query.get("sni", query.get("host", [fallback_host]))[0] or fallback_host).strip()
     fp = (query.get("fp", ["chrome"])[0] or "chrome").strip()
     pbk = (query.get("pbk", [""])[0] or "").strip()
     sid = (query.get("sid", [""])[0] or "").strip()
-    spx = (query.get("spx", ["/"])[0] or "/").strip()
+    spx = (query.get("spx", [""])[0] or "").strip()
     path = urllib.parse.unquote((query.get("path", ["/"])[0] or "/").strip()) or "/"
     host_hdr = urllib.parse.unquote((query.get("host", [sni])[0] or sni).strip())
 
@@ -519,11 +515,10 @@ def _build_stream_settings(query: dict, fallback_host: str) -> dict:
         stream["httpupgradeSettings"] = hu_cfg
     elif network == "grpc":
         svc = (query.get("serviceName", [""])[0] or "").strip()
-        grpc_cfg: dict = {
+        stream["grpcSettings"] = {
             "serviceName": svc,
             "multiMode": (query.get("mode", [""])[0] or "").lower() == "multi",
         }
-        stream["grpcSettings"] = grpc_cfg
     elif network == "http":
         http_cfg: dict = {"path": path}
         if host_hdr:
@@ -553,7 +548,7 @@ def parse_vless_to_outbound(line: str, tag: str) -> Optional[dict]:
     stream = _build_stream_settings(query, host)
     user: dict = {"id": uid, "encryption": "none"}
     flow = (query.get("flow", [""])[0] or "").strip()
-    if flow and stream.get("security") == "reality" and stream.get("network") == "tcp":
+    if flow and stream.get("security") in ("tls", "reality") and stream.get("network") == "tcp":
         user["flow"] = flow
 
     return {
@@ -792,7 +787,7 @@ def _spawn_xray(outbound: dict, socks_port: int):
     xray_bin = find_xray_binary()
     if not xray_bin:
         log_diag("xray binary not found in PATH or standard folders")
-        return None, None
+        return None, None, None
 
     config = {
         "inbounds": [
@@ -807,25 +802,30 @@ def _spawn_xray(outbound: dict, socks_port: int):
             {**outbound, "tag": "proxy"},
             {"protocol": "freedom", "tag": "direct"},
         ],
-        "log": {"loglevel": "none"},
+        "log": {"loglevel": "error"},
     }
     try:
         with tempfile.NamedTemporaryFile(mode="w", suffix=".json", delete=False, encoding="utf-8") as f:
             json.dump(config, f)
             path = f.name
+        err_file = tempfile.NamedTemporaryFile(mode="w+", suffix=".log", delete=False, encoding="utf-8")
+        err_path = err_file.name
+        err_file.close()
+        err_handle = open(err_path, "w", encoding="utf-8")
         proc = subprocess.Popen(
             [xray_bin, "run", "-config", path],
             stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
+            stderr=err_handle,
             preexec_fn=os.setsid,
         )
-        return proc, path
+        err_handle.close()
+        return proc, path, err_path
     except OSError as exc:
         log_diag(f"failed to spawn xray ({xray_bin}): {exc}")
-        return None, None
+        return None, None, None
 
 
-def _stop_xray(proc, path) -> None:
+def _stop_xray(proc, path, err_path: Optional[str] = None) -> None:
     if proc:
         try:
             os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
@@ -835,11 +835,23 @@ def _stop_xray(proc, path) -> None:
             proc.wait(timeout=1.5)
         except subprocess.TimeoutExpired:
             pass
-    if path and os.path.exists(path):
-        try:
-            os.unlink(path)
-        except OSError:
-            pass
+    for p in (path, err_path):
+        if p and os.path.exists(p):
+            try:
+                os.unlink(p)
+            except OSError:
+                pass
+
+
+def _read_err_snippet(err_path: Optional[str]) -> str:
+    if not err_path or not os.path.exists(err_path):
+        return ""
+    try:
+        with open(err_path, "r", encoding="utf-8", errors="ignore") as f:
+            txt = " | ".join(line.strip() for line in f.readlines() if line.strip())
+            return txt[:240]
+    except OSError:
+        return ""
 
 
 def check_white_domains_via_socks(socks_port: int, timeout: float = WHITE_DOMAIN_TIMEOUT) -> bool:
@@ -886,7 +898,7 @@ def detect_exit_location(line: str) -> tuple[str, str]:
         return get_country_by_ip_or_host(fallback_host)
 
     socks_port = get_free_port()
-    proc, cfg = _spawn_xray(outbound, socks_port)
+    proc, cfg, err_path = _spawn_xray(outbound, socks_port)
     if not proc:
         return get_country_by_ip_or_host(fallback_host)
 
@@ -907,7 +919,7 @@ def detect_exit_location(line: str) -> tuple[str, str]:
                 except requests.RequestException:
                     continue
     finally:
-        _stop_xray(proc, cfg)
+        _stop_xray(proc, cfg, err_path)
 
     if exit_ip:
         loc = get_country_by_ip_or_host(exit_ip)
@@ -1068,7 +1080,7 @@ def _run_xray_url_checks(
         return False
 
     socks_port = get_free_port()
-    proc, cfg = _spawn_xray(outbound, socks_port)
+    proc, cfg, err_path = _spawn_xray(outbound, socks_port)
     if not proc:
         return False
 
@@ -1114,7 +1126,7 @@ def _run_xray_url_checks(
         add_to_blacklist_local(host, port)
         return False
     finally:
-        _stop_xray(proc, cfg)
+        _stop_xray(proc, cfg, err_path)
 
 
 def quick_reachability_check(item: tuple[str, bool]) -> Optional[tuple[str, bool]]:
@@ -1155,13 +1167,14 @@ def test_and_measure_config(item: tuple[str, bool], started_at: float) -> Option
         return None
 
     socks_port = get_free_port()
-    proc, cfg = _spawn_xray(outbound, socks_port)
+    proc, cfg, err_path = _spawn_xray(outbound, socks_port)
     if not proc:
         return None
 
     try:
         if not wait_for_port(socks_port, proc=proc):
-            log_diag(f"xray port {socks_port} not ready for {host}:{port} (rc={proc.poll()})")
+            err_snip = _read_err_snippet(err_path)
+            log_diag(f"xray port {socks_port} not ready for {host}:{port} (rc={proc.poll()}) {err_snip}")
             add_to_blacklist_local(host, port)
             return None
 
@@ -1227,7 +1240,7 @@ def test_and_measure_config(item: tuple[str, bool], started_at: float) -> Option
         add_to_blacklist_local(host, port)
         return None
     finally:
-        _stop_xray(proc, cfg)
+        _stop_xray(proc, cfg, err_path)
 
 
 def pop_apps_check(item: tuple[str, float, bool], ru_proxy_active: bool, started_at: float) -> Optional[tuple[str, float, bool]]:
