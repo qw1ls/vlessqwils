@@ -37,11 +37,8 @@ GITHUB_REPOSITORY = os.getenv("GITHUB_REPOSITORY", "").strip()
 BRANCH = os.getenv("BRANCH", "main").strip()
 
 WORKING_OUTPUT = os.getenv("OUTPUT_FILE", "working_configs.txt").strip()
-RS_JSON_DIR = os.getenv("RS_JSON_DIR", "rs_json_configs").strip()
-RS_DOMAINS_FILE = os.getenv("RS_DOMAINS_FILE", "rs_whitelist_domains.txt").strip()
-RS_RULES_FILE = os.getenv("RS_RULES_FILE", "rs_routing_rules.json").strip()
-RS_BUNDLE_FILE = os.getenv("RS_BUNDLE_FILE", os.path.join(RS_JSON_DIR, "all_rs_configs.json")).strip()
-MAX_RS_SERVERS = int(os.getenv("MAX_RS_SERVERS", "100"))
+HAPP_JSON_FILE = os.getenv("HAPP_JSON_FILE", "happ_servers.json").strip()
+MAX_PER_COUNTRY = int(os.getenv("MAX_PER_COUNTRY", "20"))
 BLACKLIST_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "blacklist_local.txt")
 
 TAG_HANDLE = "@qw1lsVPN"
@@ -154,9 +151,13 @@ SPEEDTEST_URLS = [
     "https://speed.cloudflare.com/__down?bytes=5000000",
     "https://raw.githubusercontent.com/BitDoctor/speed-test-file/refs/heads/master/5mb.txt",
 ]
+BLOCKED_COUNTRIES = {"JP", "VN", "AF", "IR", "TM", "CN", "KR"}
 
 blacklist_dict: dict[tuple[str, int], int] = {}
 blacklist_lock = Lock()
+country_cache: dict[str, tuple[str, str]] = {}
+country_lock = Lock()
+dns_cache: dict[str, Optional[str]] = {}
 diag_lock = Lock()
 diag_shown = 0
 xray_bin_cache: Optional[str] = None
@@ -237,6 +238,82 @@ def load_whitelist_domains() -> list[str]:
         except Exception:
             pass
     return domains
+
+
+def resolve_host(host: str) -> Optional[str]:
+    if not host:
+        return None
+    try:
+        socket.inet_aton(host)
+        return host
+    except OSError:
+        pass
+    if host in dns_cache:
+        return dns_cache[host]
+    try:
+        ip = socket.gethostbyname(host)
+        dns_cache[host] = ip
+        return ip
+    except socket.gaierror:
+        dns_cache[host] = None
+        return None
+
+
+def country_code_to_flag(code: str) -> str:
+    if not code or len(code) != 2 or not code.isalpha():
+        return "🌐"
+    c = code.upper()
+    return chr(ord(c[0]) + 0x1F1A5) + chr(ord(c[1]) + 0x1F1A5)
+
+
+def _parse_ipapi_com(d: dict):
+    if d.get("status") == "success":
+        return d.get("country", "Unknown"), d.get("countryCode", "").upper()
+    return None
+
+
+def _parse_ipwho_is(d: dict):
+    if d.get("country_code"):
+        return d.get("country", "Unknown"), d.get("country_code", "").upper()
+    return None
+
+
+def _parse_freeipapi(d: dict):
+    if d.get("countryCode"):
+        return d.get("countryName", "Unknown"), d.get("countryCode", "").upper()
+    return None
+
+
+def get_country_by_ip_or_host(target: str) -> tuple[str, str]:
+    ip = resolve_host(target) or target
+    if not ip:
+        return "Unknown", ""
+    with country_lock:
+        if ip in country_cache:
+            return country_cache[ip]
+
+    providers = [
+        (f"http://ip-api.com/json/{ip}?fields=status,country,countryCode", _parse_ipapi_com),
+        (f"https://ipwho.is/{ip}", _parse_ipwho_is),
+        (f"https://freeipapi.com/api/json/{ip}", _parse_freeipapi),
+    ]
+    random.shuffle(providers)
+    for url, parser in providers:
+        try:
+            r = requests.get(url, timeout=2.5)
+            if r.status_code == 200:
+                res = parser(r.json())
+                if res and res[1]:
+                    with country_lock:
+                        country_cache[ip] = res
+                    return res
+        except Exception:
+            continue
+
+    res = ("Unknown", "")
+    with country_lock:
+        country_cache[ip] = res
+    return res
 
 
 def load_blacklist() -> None:
@@ -595,69 +672,6 @@ def _line_to_outbound(line: str, tag: str = "test") -> Optional[dict]:
     return None
 
 
-def build_whitelist_domains_list(whitelist_domains: list[str]) -> list[str]:
-    formatted: list[str] = []
-    seen: set[str] = set()
-    for d in whitelist_domains:
-        clean = d.strip().lower().lstrip(".")
-        if not clean:
-            continue
-        entry = f"domain:{clean}"
-        if entry not in seen:
-            seen.add(entry)
-            formatted.append(entry)
-    return formatted
-
-
-def build_xray_config_with_whitelist(line: str, whitelist_domains: list[str], title: str = "") -> Optional[dict]:
-    outbound = _line_to_outbound(line, tag="proxy")
-    if not outbound:
-        return None
-
-    domain_entries = build_whitelist_domains_list(whitelist_domains)
-    return {
-        "remarks": title,
-        "ps": title,
-        "log": {"loglevel": "warning"},
-        "inbounds": [
-            {
-                "tag": "socks-in",
-                "port": 10808,
-                "listen": "127.0.0.1",
-                "protocol": "socks",
-                "settings": {"udp": True},
-            },
-            {
-                "tag": "http-in",
-                "port": 10809,
-                "listen": "127.0.0.1",
-                "protocol": "http",
-            },
-        ],
-        "outbounds": [
-            outbound,
-            {"tag": "direct", "protocol": "freedom"},
-            {"tag": "block", "protocol": "blackhole"},
-        ],
-        "routing": {
-            "domainMatcher": "mph",
-            "domainStrategy": "IPIfNonMatch",
-            "rules": [
-                {
-                    "type": "field",
-                    "domain": domain_entries,
-                    "outboundTag": "direct",
-                },
-                {
-                    "type": "field",
-                    "inboundTag": ["socks-in", "http-in"],
-                    "outboundTag": "proxy",
-                },
-            ],
-        },
-    }
-
-
 def tcp_ping(host: str, port: int) -> Optional[float]:
     try:
         start = time.perf_counter()
@@ -794,6 +808,44 @@ def check_white_domains_via_proxy(http_port: int, timeout: float = WHITE_DOMAIN_
         except Exception:
             continue
     return success >= WHITE_THRESHOLD
+
+
+def detect_exit_location(line: str) -> tuple[str, str]:
+    hp = extract_host_port(line)
+    fallback_host = hp[0] if hp else ""
+    outbound = _line_to_outbound(line)
+    if not outbound:
+        return get_country_by_ip_or_host(fallback_host)
+
+    http_port = get_free_port()
+    proc, cfg, err_path = _spawn_xray(outbound, http_port)
+    if not proc:
+        return get_country_by_ip_or_host(fallback_host)
+
+    exit_ip: Optional[str] = None
+    try:
+        if wait_for_port(http_port, proc=proc):
+            http_proxies = {
+                "http": f"http://127.0.0.1:{http_port}",
+                "https": f"http://127.0.0.1:{http_port}",
+            }
+            for ip_url in ("https://api.ipify.org", "https://ifconfig.me/ip", "https://icanhazip.com"):
+                try:
+                    r = requests.get(ip_url, proxies=http_proxies, timeout=3.0)
+                    cand = (r.text or "").strip()
+                    if r.status_code == 200 and cand and len(cand) <= 64:
+                        exit_ip = cand
+                        break
+                except requests.RequestException:
+                    continue
+    finally:
+        _stop_xray(proc, cfg, err_path)
+
+    if exit_ip:
+        loc = get_country_by_ip_or_host(exit_ip)
+        if loc[1]:
+            return loc
+    return get_country_by_ip_or_host(fallback_host)
 
 
 def _probe_url(
@@ -1199,7 +1251,7 @@ def fetch_all_configs_dedup() -> list[tuple[str, bool]]:
     return configs
 
 
-def rename_config_with_label(line: str, label: str, rs_whitelist: bool = False) -> str:
+def rename_config_with_label(line: str, label: str) -> str:
     cleaned = clean_config_line(line)
     if cleaned.lower().startswith("vmess://"):
         b64 = cleaned[8:]
@@ -1207,99 +1259,125 @@ def rename_config_with_label(line: str, label: str, rs_whitelist: bool = False) 
         try:
             data = json.loads(base64.b64decode(b64).decode("utf-8", errors="ignore"))
             data["ps"] = label
-            if rs_whitelist:
-                data["rs_wl"] = "1"
             new_b64 = base64.b64encode(
                 json.dumps(data, ensure_ascii=False).encode("utf-8")
             ).decode("utf-8")
             return f"vmess://{new_b64}"
         except Exception:
             pass
-
-    if rs_whitelist:
-        sep = "&" if "?" in cleaned else "?"
-        if "rs_wl=" not in cleaned:
-            cleaned = f"{cleaned}{sep}rs_wl=1"
-
     return f"{cleaned}#{urllib.parse.quote(label, safe='')}"
 
 
-def format_server_label(idx: int, spd: float, is_white: bool) -> tuple[str, bool]:
+def format_server_label(idx: int, spd: float, country_display: str, is_white: bool) -> str:
     if is_white:
-        return f"{EU_FLAG} white list | {spd:.1f} Mbps | {TAG_HANDLE}", True
-    is_rs = idx < MAX_RS_SERVERS
+        return f"{EU_FLAG} white list | {country_display} | {spd:.1f} Mbps | {TAG_HANDLE}"
     prefix = "⚡ " if idx < 3 else ""
-    rs_prefix = "РС | " if is_rs else ""
-    return f"{rs_prefix}{prefix}{spd:.1f} Mbps | {TAG_HANDLE}", is_rs
+    return f"{prefix}{country_display} | {spd:.1f} Mbps | {TAG_HANDLE}"
 
 
-def save_rs_whitelist_artifacts(
-    rs_items: list[tuple[str, str, float]],
-    whitelist_domains: list[str],
-) -> tuple[int, str]:
-    domain_entries = build_whitelist_domains_list(whitelist_domains)
+def _build_happ_xray_outbound(line: str, tag: str = "proxy") -> Optional[dict]:
+    return _line_to_outbound(line, tag=tag)
 
-    with open(RS_DOMAINS_FILE, "w", encoding="utf-8") as f:
-        f.write("\n".join(domain_entries) + ("\n" if domain_entries else ""))
 
-    rules_payload = {
-        "updated_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-        "total_domains": len(domain_entries),
-        "domains": domain_entries,
-        "routing_rule": {
-            "type": "field",
-            "domain": domain_entries,
-            "outboundTag": "direct",
-        },
-    }
-    with open(RS_RULES_FILE, "w", encoding="utf-8") as f:
-        json.dump(rules_payload, f, ensure_ascii=False, indent=2)
+def save_happ_country_json(
+    located_items: list[tuple[float, str, str, str, bool]],
+    file_path: str = HAPP_JSON_FILE,
+) -> tuple[int, int]:
+    """
+    Собирает 1 читаемый JSON для Happ:
+    серверы группируются по стране (до MAX_PER_COUNTRY = 20 серверов на страну),
+    название группы/профиля вида: `<country_lower> | <N> нод | @qw1lsVPN`.
+    """
+    by_country: dict[str, list[tuple[float, str, str, str, bool]]] = {}
+    for spd, country_name, country_code, line, is_w in located_items:
+        key = country_name.strip() or "Unknown"
+        by_country.setdefault(key, []).append((spd, key, country_code, line, is_w))
 
-    os.makedirs(RS_JSON_DIR, exist_ok=True)
-    for old_name in os.listdir(RS_JSON_DIR):
-        old_path = os.path.join(RS_JSON_DIR, old_name)
-        if os.path.isfile(old_path) and old_name.endswith(".json"):
-            try:
-                os.unlink(old_path)
-            except OSError:
-                pass
+    groups: list[dict] = []
+    all_profiles: list[dict] = []
 
-    saved = 0
-    bundled_configs: list[dict] = []
-
-    for idx, (line, label, spd) in enumerate(rs_items[:MAX_RS_SERVERS], 1):
-        config_name = f"#{idx:03d} {label}"
-        xray_cfg = build_xray_config_with_whitelist(line, whitelist_domains, title=config_name)
-        if not xray_cfg:
+    for country_name in sorted(by_country.keys(), key=lambda s: (-len(by_country[s]), s.lower())):
+        items = sorted(by_country[country_name], key=lambda x: x[0], reverse=True)[:MAX_PER_COUNTRY]
+        if not items:
             continue
+        node_count = len(items)
+        country_lower = country_name.lower()
+        group_title = f"{country_lower} | {node_count} нод | {TAG_HANDLE}"
+        flag = country_code_to_flag(items[0][2])
 
-        safe_name = re.sub(r"[^a-zA-Z0-9_-]+", "_", label).strip("_")[:40] or "server"
-        out_path = os.path.join(RS_JSON_DIR, f"{idx:03d}_{safe_name}.json")
-        with open(out_path, "w", encoding="utf-8") as f:
-            json.dump(xray_cfg, f, ensure_ascii=False, indent=2)
-
-        bundled_configs.append(
-            {
-                "index": idx,
-                "name": config_name,
-                "label": label,
-                "speed_mbps": spd,
-                "source_link": clean_config_line(line),
-                "config": xray_cfg,
+        nodes_payload: list[dict] = []
+        for idx, (spd, c_name, c_code, line, is_w) in enumerate(items, 1):
+            outbound = _build_happ_xray_outbound(line, tag="proxy")
+            if not outbound:
+                continue
+            node_title = f"{flag} {country_lower} #{idx:02d} | {spd:.1f} Mbps | {TAG_HANDLE}"
+            xray_cfg = {
+                "remarks": node_title,
+                "ps": node_title,
+                "log": {"loglevel": "warning"},
+                "inbounds": [
+                    {
+                        "tag": "socks-in",
+                        "port": 10808,
+                        "listen": "127.0.0.1",
+                        "protocol": "socks",
+                        "settings": {"udp": True},
+                    },
+                    {
+                        "tag": "http-in",
+                        "port": 10809,
+                        "listen": "127.0.0.1",
+                        "protocol": "http",
+                    },
+                ],
+                "outbounds": [
+                    outbound,
+                    {"tag": "direct", "protocol": "freedom"},
+                    {"tag": "block", "protocol": "blackhole"},
+                ],
             }
-        )
-        saved += 1
+            node_entry = {
+                "name": node_title,
+                "group": group_title,
+                "country": c_name,
+                "country_code": c_code,
+                "speed_mbps": spd,
+                "white_list": is_w,
+                "uri": rename_config_with_label(line, node_title),
+                "xray": xray_cfg,
+            }
+            nodes_payload.append(node_entry)
+            all_profiles.append(node_entry)
 
-    bundle_payload = {
+        if nodes_payload:
+            groups.append(
+                {
+                    "name": group_title,
+                    "country": country_name,
+                    "flag": flag,
+                    "nodes_count": len(nodes_payload),
+                    "nodes": nodes_payload,
+                }
+            )
+
+    parent_dir = os.path.dirname(os.path.abspath(file_path))
+    if parent_dir:
+        os.makedirs(parent_dir, exist_ok=True)
+
+    payload = {
+        "format": "happ-xray-bundle",
         "updated_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-        "total": len(bundled_configs),
-        "whitelist_domains_count": len(domain_entries),
-        "configs": bundled_configs,
+        "max_per_country": MAX_PER_COUNTRY,
+        "groups_count": len(groups),
+        "total_nodes": len(all_profiles),
+        "groups": groups,
+        "profiles": all_profiles,
     }
-    with open(RS_BUNDLE_FILE, "w", encoding="utf-8") as f:
-        json.dump(bundle_payload, f, ensure_ascii=False, indent=2)
 
-    return saved, RS_BUNDLE_FILE
+    with open(file_path, "w", encoding="utf-8") as f:
+        json.dump(payload, f, ensure_ascii=False, indent=2)
+
+    return len(groups), len(all_profiles)
 
 
 def upload_to_github_with_retry(content: str, file_path: str) -> bool:
@@ -1493,32 +1571,51 @@ def main() -> None:
         log("Ни один сервер не прошёл шаг 5 — файл не перезаписан.")
         return
 
-    regular_items = [(line, spd) for line, spd, is_w in checked if not is_w and spd >= MIN_SPEED_MBPS]
-    white_items = [(line, spd) for line, spd, is_w in checked if is_w and spd >= MIN_SPEED_MBPS]
+    located: list[tuple[float, str, str, str, bool]] = []
+    with ThreadPoolExecutor(max_workers=12) as ex:
+        fut_map = {
+            ex.submit(detect_exit_location, line): (line, spd, is_w)
+            for line, spd, is_w in checked
+            if spd >= MIN_SPEED_MBPS and time_left(started_at)
+        }
+        for fut in as_completed(fut_map):
+            line, spd, is_w = fut_map[fut]
+            try:
+                country_name, country_code = fut.result()
+            except Exception:
+                country_name, country_code = "Unknown", ""
+            if country_code in BLOCKED_COUNTRIES:
+                continue
+            c_name = (country_name or "Unknown").strip()
+            c_code = (country_code or "").strip().upper()
+            located.append((spd, c_name, c_code, line, is_w))
 
-    regular_items.sort(key=lambda x: x[1], reverse=True)
-    white_items.sort(key=lambda x: x[1], reverse=True)
+    regular_located = [x for x in located if not x[4]]
+    white_located = [x for x in located if x[4]]
+
+    regular_located.sort(key=lambda x: x[0], reverse=True)
+    white_located.sort(key=lambda x: x[0], reverse=True)
 
     final_configs: list[str] = []
-    rs_items_for_json: list[tuple[str, str, float]] = []
 
-    for idx, (line, spd) in enumerate(regular_items):
-        label, is_rs = format_server_label(idx, spd, is_white=False)
-        final_configs.append(rename_config_with_label(line, label, rs_whitelist=is_rs))
-        if is_rs:
-            rs_items_for_json.append((line, label, spd))
+    for idx, (spd, c_name, c_code, line, _) in enumerate(regular_located):
+        flag = country_code_to_flag(c_code)
+        country_display = f"{flag} {c_name}".strip()
+        label = format_server_label(idx, spd, country_display, is_white=False)
+        final_configs.append(rename_config_with_label(line, label))
 
     # Белые списки — одним блоком в самом конце подписки
-    for line, spd in white_items:
-        label, _ = format_server_label(0, spd, is_white=True)
-        final_configs.append(rename_config_with_label(line, label, rs_whitelist=False))
+    for spd, c_name, c_code, line, _ in white_located:
+        flag = country_code_to_flag(c_code)
+        country_display = f"{flag} {c_name}".strip()
+        label = format_server_label(0, spd, country_display, is_white=True)
+        final_configs.append(rename_config_with_label(line, label))
 
     if final_configs:
-        saved_json_count, bundle_path = save_rs_whitelist_artifacts(rs_items_for_json, whitelist_domains)
+        groups_cnt, nodes_cnt = save_happ_country_json(located, HAPP_JSON_FILE)
         log(
-            f"Сохранено РС JSON-конфигов: {saved_json_count} | "
-            f"Общий файл: {bundle_path} | "
-            f"Доменов в белом списке: {len(whitelist_domains)} ({RS_DOMAINS_FILE}, {RS_RULES_FILE})"
+            f"Сохранено Happ JSON ({HAPP_JSON_FILE}): групп по странам — {groups_cnt}, "
+            f"нод (до {MAX_PER_COUNTRY} на страну) — {nodes_cnt}"
         )
 
         headers = build_subscription_header(len(final_configs))
@@ -1527,14 +1624,12 @@ def main() -> None:
             f.write(plain_text)
 
         upload_to_github_with_retry(plain_text, WORKING_OUTPUT)
-        top_spd = max(
-            [spd for _, spd in regular_items] + [spd for _, spd in white_items],
-            default=0.0,
-        )
+        top_spd = located[0][0] if located else 0.0
+        top_flag = country_code_to_flag(located[0][2]) if located else "🌐"
+        top_country = f"{top_flag} {located[0][1]}".strip() if located else "Unknown"
         log(
-            f"Готово! Серверов: {len(final_configs)} (обычных: {len(regular_items)}, "
-            f"white list в конце: {len(white_items)}, РС |: {min(len(regular_items), MAX_RS_SERVERS)}) | "
-            f"Топ скорость: {top_spd:.1f} Mbps"
+            f"Готово! Серверов: {len(final_configs)} (обычных: {len(regular_located)}, "
+            f"white list в конце: {len(white_located)}) | Топ-1: {top_country} ({top_spd:.1f} Mbps)"
         )
     else:
         log(f"Ни один сервер не прошёл порог >= {MIN_SPEED_MBPS} Mbps — файл не перезаписан.")
