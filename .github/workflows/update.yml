@@ -16,6 +16,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup Python
         uses: actions/setup-python@v5
@@ -46,6 +48,8 @@ jobs:
           MAX_RUN_SECONDS: "1500"
           MAX_WORKERS: "28"
           PING_WORKERS: "100"
+          MAX_PER_COUNTRY: "20"
+          HAPP_JSON_FILE: "happ_servers.json"
         run: |
           python3 checker.py
 
@@ -56,7 +60,6 @@ jobs:
           git add -A
           if ! git diff --staged --quiet; then
             git commit -m "chore: update working configs ($(date -u '+%Y-%m-%d %H:%M UTC'))"
-            git push
-          else
-            echo "No changes to commit"
           fi
+          git pull --rebase --autostash origin "${BRANCH:-main}"
+          git push origin "HEAD:${BRANCH:-main}"
