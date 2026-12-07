@@ -37,12 +37,17 @@ GITHUB_REPOSITORY = os.getenv("GITHUB_REPOSITORY", "").strip()
 BRANCH = os.getenv("BRANCH", "main").strip()
 
 WORKING_OUTPUT = os.getenv("OUTPUT_FILE", "working_configs.txt").strip()
+SAFE_OUTPUT = os.getenv("SAFE_OUTPUT_FILE", "safe_configs.txt").strip()
 HAPP_JSON_FILE = os.getenv("HAPP_JSON_FILE", "happ_servers.json").strip()
 MAX_PER_COUNTRY = int(os.getenv("MAX_PER_COUNTRY", "20"))
+SECURITY_WORKERS = int(os.getenv("SECURITY_WORKERS", "12"))
+SECURITY_TIMEOUT = float(os.getenv("SECURITY_TIMEOUT", "4.0"))
 BLACKLIST_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "blacklist_local.txt")
 
 TAG_HANDLE = "@qw1lsVPN"
 EU_FLAG = "🇪🇺"
+SAFE_BADGE = "🛡️ безопасный"
+DISCLAIMER_SUFFIX = "автор не гарантирует ПОЛНОЙ безопасности!"
 BLACKLIST_AGE_LIMIT = int(os.getenv("BLACKLIST_AGE_LIMIT", str(45 * 60)))
 
 WHITE_TEST_DOMAINS = [
@@ -257,6 +262,25 @@ def resolve_host(host: str) -> Optional[str]:
     except socket.gaierror:
         dns_cache[host] = None
         return None
+
+
+def is_private_or_loopback_ip(ip_str: str) -> bool:
+    try:
+        packed = socket.inet_aton(ip_str)
+        b0, b1 = packed[0], packed[1]
+        if b0 in (0, 10, 127) or (b0 >= 224):
+            return True
+        if b0 == 172 and 16 <= b1 <= 31:
+            return True
+        if b0 == 192 and b1 == 168:
+            return True
+        if b0 == 100 and 64 <= b1 <= 127:
+            return True
+        if b0 == 169 and b1 == 254:
+            return True
+        return False
+    except OSError:
+        return False
 
 
 def country_code_to_flag(code: str) -> str:
@@ -855,9 +879,10 @@ def _probe_url(
     body_marker: Optional[str] = None,
     proxies: Optional[dict[str, str]] = None,
     latency_out: Optional[list[float]] = None,
+    verify_ssl: bool = False,
 ) -> bool:
     t0 = time.perf_counter()
-    r = requests.get(url, proxies=proxies, timeout=timeout, allow_redirects=True)
+    r = requests.get(url, proxies=proxies, timeout=timeout, allow_redirects=True, verify=verify_ssl)
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
 
     if expected_status is not None:
@@ -884,6 +909,112 @@ def _probe_url(
     if latency_out is not None:
         latency_out.append(elapsed_ms)
     return True
+
+
+def _has_transport_encryption(line: str) -> bool:
+    cleaned = clean_config_line(line)
+    low = cleaned.lower()
+    try:
+        if low.startswith("vless://"):
+            p = urllib.parse.urlparse(cleaned)
+            q = urllib.parse.parse_qs(p.query)
+            sec = (q.get("security", ["none"])[0] or "none").strip().lower()
+            pbk = (q.get("pbk", [""])[0] or "").strip()
+            if sec == "reality":
+                return bool(pbk)
+            return sec == "tls"
+        if low.startswith("trojan://"):
+            p = urllib.parse.urlparse(cleaned)
+            q = urllib.parse.parse_qs(p.query)
+            sec = (q.get("security", ["tls"])[0] or "tls").strip().lower()
+            allow_insecure = (q.get("allowInsecure", ["0"])[0] or "0").strip().lower()
+            if sec == "none" or allow_insecure in ("1", "true"):
+                return False
+            return True
+        if low.startswith("vmess://"):
+            b64 = cleaned[8:]
+            b64 += "=" * (-len(b64) % 4)
+            data = json.loads(base64.b64decode(b64).decode("utf-8", errors="ignore"))
+            if not isinstance(data, dict):
+                return False
+            tls_flag = str(data.get("tls", "")).strip().lower()
+            return tls_flag in ("tls", "1", "true")
+    except Exception:
+        return False
+    return False
+
+
+def security_check_item(
+    item: tuple[float, str, str, str, bool],
+    started_at: float,
+) -> Optional[tuple[float, str, str, str, bool]]:
+    """
+    Второй этап поверх уже отфильтрованных рабочих серверов:
+    проверяет защиту транспорта, отсутствие локальных/запрещённых адресов
+    и стабильный HTTPS-ответ с проверкой TLS-сертификатов.
+    """
+    spd, c_name, c_code, line, is_w = item
+    if not time_left(started_at):
+        return None
+    if c_code in BLOCKED_COUNTRIES:
+        return None
+    if not _has_transport_encryption(line):
+        return None
+
+    hp = extract_host_port(line)
+    if not hp:
+        return None
+    host, port = hp
+    if is_blacklisted(host, port):
+        return None
+
+    resolved_ip = resolve_host(host)
+    if resolved_ip and is_private_or_loopback_ip(resolved_ip):
+        return None
+
+    outbound = _line_to_outbound(line)
+    if not outbound:
+        return None
+
+    http_port = get_free_port()
+    proc, cfg, err_path = _spawn_xray(outbound, http_port)
+    if not proc:
+        return None
+
+    try:
+        if not wait_for_port(http_port, proc=proc):
+            return None
+
+        http_proxies = {
+            "http": f"http://127.0.0.1:{http_port}",
+            "https": f"http://127.0.0.1:{http_port}",
+        }
+
+        ok_count = 0
+        for url, exp_status in (
+            ("https://www.google.com/generate_204", 204),
+            ("https://cp.cloudflare.com/generate_204", 204),
+        ):
+            try:
+                if _probe_url(
+                    url,
+                    SECURITY_TIMEOUT,
+                    expected_status=exp_status,
+                    proxies=http_proxies,
+                    verify_ssl=True,
+                ):
+                    ok_count += 1
+            except requests.RequestException:
+                continue
+
+        if ok_count < 2:
+            return None
+
+        return spd, c_name, c_code, line, is_w
+    except Exception:
+        return None
+    finally:
+        _stop_xray(proc, cfg, err_path)
 
 
 def _run_xray_url_checks(
@@ -1268,7 +1399,10 @@ def rename_config_with_label(line: str, label: str) -> str:
     return f"{cleaned}#{urllib.parse.quote(label, safe='')}"
 
 
-def format_server_label(idx: int, spd: float, country_display: str, is_white: bool) -> str:
+def format_server_label(idx: int, spd: float, country_display: str, is_white: bool, is_safe: bool = False) -> str:
+    if is_safe:
+        wl_part = "white list | " if is_white else ""
+        return f"{SAFE_BADGE} | {wl_part}{country_display} | {spd:.1f} Mbps | {TAG_HANDLE}"
     if is_white:
         return f"{EU_FLAG} white list | {country_display} | {spd:.1f} Mbps | {TAG_HANDLE}"
     prefix = "⚡ " if idx < 3 else ""
@@ -1283,11 +1417,6 @@ def save_happ_country_json(
     located_items: list[tuple[float, str, str, str, bool]],
     file_path: str = HAPP_JSON_FILE,
 ) -> tuple[int, int]:
-    """
-    Собирает 1 читаемый JSON для Happ:
-    серверы группируются по стране (до MAX_PER_COUNTRY = 20 серверов на страну),
-    название группы/профиля вида: `<country_lower> | <N> нод | @qw1lsVPN`.
-    """
     by_country: dict[str, list[tuple[float, str, str, str, bool]]] = {}
     for spd, country_name, country_code, line, is_w in located_items:
         key = country_name.strip() or "Unknown"
@@ -1404,15 +1533,22 @@ def upload_to_github_with_retry(content: str, file_path: str) -> bool:
     return False
 
 
-def build_subscription_header(server_count: int) -> list[str]:
+def build_subscription_header(server_count: int, safe_mode: bool = False) -> list[str]:
     now_utc = datetime.datetime.now(datetime.timezone.utc)
     time_str = now_utc.strftime("%H:%M")
     date_str = now_utc.strftime("%d.%m.%Y")
+    if safe_mode:
+        return [
+            "#profile-web-page-url: https://github.com/qw1ls/vlessqwils",
+            "#support-url: https://t.me/qw1lsVPN",
+            "#profile-title: pockompozor SAFE t.me/qw1lsVPN",
+            f"#announce: t.me/qw1lsVPN | {server_count} - безопасных серверов · последнее обновление: {time_str} {date_str} | {DISCLAIMER_SUFFIX}",
+        ]
     return [
         "#profile-web-page-url: https://github.com/qw1ls/vlessqwils",
         "#support-url: https://t.me/qw1lsVPN",
         "#profile-title: pockompozor t.me/qw1lsVPN",
-        f"#announce: t.me/qw1lsVPN | {server_count} - серверов · последнее обновление: {time_str} {date_str} | white list при глушилках!",
+        f"#announce: t.me/qw1lsVPN | {server_count} - серверов · последнее обновление: {time_str} {date_str} | white list при глушилках! | {DISCLAIMER_SUFFIX}",
     ]
 
 
@@ -1601,38 +1737,81 @@ def main() -> None:
     for idx, (spd, c_name, c_code, line, _) in enumerate(regular_located):
         flag = country_code_to_flag(c_code)
         country_display = f"{flag} {c_name}".strip()
-        label = format_server_label(idx, spd, country_display, is_white=False)
+        label = format_server_label(idx, spd, country_display, is_white=False, is_safe=False)
         final_configs.append(rename_config_with_label(line, label))
 
     # Белые списки — одним блоком в самом конце подписки
     for spd, c_name, c_code, line, _ in white_located:
         flag = country_code_to_flag(c_code)
         country_display = f"{flag} {c_name}".strip()
-        label = format_server_label(0, spd, country_display, is_white=True)
+        label = format_server_label(0, spd, country_display, is_white=True, is_safe=False)
         final_configs.append(rename_config_with_label(line, label))
 
-    if final_configs:
-        groups_cnt, nodes_cnt = save_happ_country_json(located, HAPP_JSON_FILE)
-        log(
-            f"Сохранено Happ JSON ({HAPP_JSON_FILE}): групп по странам — {groups_cnt}, "
-            f"нод (до {MAX_PER_COUNTRY} на страну) — {nodes_cnt}"
-        )
-
-        headers = build_subscription_header(len(final_configs))
-        plain_text = "\n".join(headers + final_configs) + "\n"
-        with open(WORKING_OUTPUT, "w", encoding="utf-8") as f:
-            f.write(plain_text)
-
-        upload_to_github_with_retry(plain_text, WORKING_OUTPUT)
-        top_spd = located[0][0] if located else 0.0
-        top_flag = country_code_to_flag(located[0][2]) if located else "🌐"
-        top_country = f"{top_flag} {located[0][1]}".strip() if located else "Unknown"
-        log(
-            f"Готово! Серверов: {len(final_configs)} (обычных: {len(regular_located)}, "
-            f"white list в конце: {len(white_located)}) | Топ-1: {top_country} ({top_spd:.1f} Mbps)"
-        )
-    else:
+    if not final_configs:
         log(f"Ни один сервер не прошёл порог >= {MIN_SPEED_MBPS} Mbps — файл не перезаписан.")
+        return
+
+    groups_cnt, nodes_cnt = save_happ_country_json(located, HAPP_JSON_FILE)
+    log(
+        f"Сохранено Happ JSON ({HAPP_JSON_FILE}): групп по странам — {groups_cnt}, "
+        f"нод (до {MAX_PER_COUNTRY} на страну) — {nodes_cnt}"
+    )
+
+    headers = build_subscription_header(len(final_configs), safe_mode=False)
+    plain_text = "\n".join(headers + final_configs) + "\n"
+    with open(WORKING_OUTPUT, "w", encoding="utf-8") as f:
+        f.write(plain_text)
+
+    upload_to_github_with_retry(plain_text, WORKING_OUTPUT)
+    top_spd = located[0][0] if located else 0.0
+    top_flag = country_code_to_flag(located[0][2]) if located else "🌐"
+    top_country = f"{top_flag} {located[0][1]}".strip() if located else "Unknown"
+    log(
+        f"Готово! Серверов: {len(final_configs)} (обычных: {len(regular_located)}, "
+        f"white list в конце: {len(white_located)}) | Топ-1: {top_country} ({top_spd:.1f} Mbps)"
+    )
+
+    # Второй этап: прогоняем уже отфильтрованные рабочие серверы на безопасность
+    log(
+        f"Этап безопасности: проверяем {len(located)} отфильтрованных серверов "
+        f"в {SECURITY_WORKERS} потоках..."
+    )
+    safe_located: list[tuple[float, str, str, str, bool]] = []
+    with ThreadPoolExecutor(max_workers=SECURITY_WORKERS) as ex:
+        sec_futures = {ex.submit(security_check_item, item, started_at): item for item in located}
+        for fut in as_completed(sec_futures):
+            try:
+                res = fut.result()
+            except Exception:
+                res = None
+            if res:
+                safe_located.append(res)
+
+    safe_regular = sorted([x for x in safe_located if not x[4]], key=lambda x: x[0], reverse=True)
+    safe_white = sorted([x for x in safe_located if x[4]], key=lambda x: x[0], reverse=True)
+
+    safe_configs: list[str] = []
+    for idx, (spd, c_name, c_code, line, _) in enumerate(safe_regular):
+        flag = country_code_to_flag(c_code)
+        country_display = f"{flag} {c_name}".strip()
+        label = format_server_label(idx, spd, country_display, is_white=False, is_safe=True)
+        safe_configs.append(rename_config_with_label(line, label))
+
+    for spd, c_name, c_code, line, _ in safe_white:
+        flag = country_code_to_flag(c_code)
+        country_display = f"{flag} {c_name}".strip()
+        label = format_server_label(0, spd, country_display, is_white=True, is_safe=True)
+        safe_configs.append(rename_config_with_label(line, label))
+
+    if safe_configs:
+        safe_headers = build_subscription_header(len(safe_configs), safe_mode=True)
+        safe_text = "\n".join(safe_headers + safe_configs) + "\n"
+        with open(SAFE_OUTPUT, "w", encoding="utf-8") as f:
+            f.write(safe_text)
+        upload_to_github_with_retry(safe_text, SAFE_OUTPUT)
+        log(f"Безопасных серверов сохранено в {SAFE_OUTPUT}: {len(safe_configs)}")
+    else:
+        log(f"Ни один сервер не прошёл проверку безопасности — {SAFE_OUTPUT} не перезаписан.")
 
 
 if __name__ == "__main__":
