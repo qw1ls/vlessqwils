@@ -40,12 +40,12 @@ WORKING_OUTPUT = os.getenv("OUTPUT_FILE", "working_configs.txt").strip()
 SAFE_OUTPUT = os.getenv("SAFE_OUTPUT_FILE", "safe_configs.txt").strip()
 HAPP_JSON_FILE = os.getenv("HAPP_JSON_FILE", "happ_servers.json").strip()
 MAX_PER_COUNTRY = int(os.getenv("MAX_PER_COUNTRY", "20"))
-SECURITY_WORKERS = int(os.getenv("SECURITY_WORKERS", "12"))
-SECURITY_TIMEOUT = float(os.getenv("SECURITY_TIMEOUT", "3.5"))
-MAX_SAFE_LATENCY_MS = float(os.getenv("MAX_SAFE_LATENCY_MS", "1800.0"))
+SECURITY_WORKERS = int(os.getenv("SECURITY_WORKERS", "14"))
+SECURITY_TIMEOUT = float(os.getenv("SECURITY_TIMEOUT", "4.0"))
+MAX_SAFE_LATENCY_MS = float(os.getenv("MAX_SAFE_LATENCY_MS", "2600.0"))
 BLACKLIST_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "blacklist_local.txt")
 
-# Пул из 3 SNI для быстрой замены на проверенных vless+reality серверах
+REALITY_SNI_EXPAND = os.getenv("REALITY_SNI_EXPAND", "1").strip() == "1"
 REALITY_SNI_POOL = [
     d.strip()
     for d in os.getenv("REALITY_SNI_POOL", "gosuslugi.ru,yandex.ru,ozon.ru").split(",")
@@ -76,9 +76,11 @@ FIFTH_CHECK_TIMEOUT = float(os.getenv("FIFTH_CHECK_TIMEOUT", "4.0"))
 MAX_PROBE_LATENCY_MS = float(os.getenv("MAX_PROBE_LATENCY_MS", "3200.0"))
 
 MAX_TCP_PING_MS = float(os.getenv("MAX_TCP_PING_MS", "650"))
-TCP_PING_TIMEOUT = MAX_TCP_PING_MS / 1000.0
+WHITE_MAX_TCP_PING_MS = float(os.getenv("WHITE_MAX_TCP_PING_MS", "1400"))
+TCP_PING_TIMEOUT = max(MAX_TCP_PING_MS, WHITE_MAX_TCP_PING_MS) / 1000.0
 SPEEDTEST_TIMEOUT = float(os.getenv("SPEEDTEST_TIMEOUT", "5.0"))
 MIN_SPEED_MBPS = float(os.getenv("MIN_SPEED_MBPS", "1.5"))
+WHITE_MIN_SPEED_MBPS = float(os.getenv("WHITE_MIN_SPEED_MBPS", "0.8"))
 MAX_SANE_SPEED_MBPS = float(os.getenv("MAX_SANE_SPEED_MBPS", "1000.0"))
 MIN_TRANSFER_BYTES = int(os.getenv("MIN_TRANSFER_BYTES", "262144"))
 MIN_POP_APP_HITS = int(os.getenv("MIN_POP_APP_HITS", "3"))
@@ -488,7 +490,7 @@ def is_vless_reality(line: str) -> bool:
         q = urllib.parse.parse_qs(p.query)
         sec = (q.get("security", [""])[0] or "").strip().lower()
         pbk = (q.get("pbk", [""])[0] or "").strip()
-        return sec == "reality" and bool(pbk)
+        return sec == "reality" and len(pbk) >= 16
     except Exception:
         return False
 
@@ -754,11 +756,11 @@ def _line_to_outbound(line: str, tag: str = "test") -> Optional[dict]:
     return None
 
 
-def tcp_ping(host: str, port: int) -> Optional[float]:
+def tcp_ping(host: str, port: int, timeout_s: Optional[float] = None) -> Optional[float]:
     try:
         start = time.perf_counter()
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
-            sock.settimeout(TCP_PING_TIMEOUT)
+            sock.settimeout(timeout_s if timeout_s is not None else TCP_PING_TIMEOUT)
             sock.connect((host, port))
             return (time.perf_counter() - start) * 1000.0
     except OSError:
@@ -938,17 +940,10 @@ def _probe_url(
     proxies: Optional[dict[str, str]] = None,
     latency_out: Optional[list[float]] = None,
     verify_ssl: bool = False,
-    strict_host: bool = False,
 ) -> bool:
-    orig_host = (urllib.parse.urlparse(url).hostname or "").lower()
     t0 = time.perf_counter()
     r = requests.get(url, proxies=proxies, timeout=timeout, allow_redirects=True, verify=verify_ssl)
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
-
-    if strict_host:
-        final_host = (urllib.parse.urlparse(r.url or "").hostname or "").lower()
-        if orig_host and final_host and final_host != orig_host:
-            return False
 
     if expected_status is not None:
         if r.status_code != expected_status:
@@ -1008,58 +1003,44 @@ def expand_reality_with_sni_pool(
     located_items: list[tuple[float, str, str, str, bool]],
     started_at: float,
 ) -> list[tuple[float, str, str, str, bool, Optional[str]]]:
-    """
-    Для проверенных vless+reality серверов подставляет до 3 SNI из REALITY_SNI_POOL
-    (например, gosuslugi.ru, yandex.ru, ozon.ru) для быстрой замены при сбое SNI,
-    проверяет работоспособность каждого варианта и сохраняет рабочие варианты.
-    """
-    if not REALITY_SNI_POOL:
-        return [(spd, c_name, c_code, line, is_w, None) for spd, c_name, c_code, line, is_w in located_items]
+    base_list = [(spd, c_name, c_code, line, is_w, None) for spd, c_name, c_code, line, is_w in located_items]
+    if not REALITY_SNI_EXPAND or not REALITY_SNI_POOL:
+        return base_list
 
-    result: list[tuple[float, str, str, str, bool, Optional[str]]] = []
     candidate_variants: list[tuple[float, str, str, str, bool, str]] = []
-
     for spd, c_name, c_code, line, is_w in located_items:
         if not is_vless_reality(line):
-            result.append((spd, c_name, c_code, line, is_w, None))
             continue
-
-        added_any = False
         for sni in REALITY_SNI_POOL:
             var_line = replace_reality_sni(line, sni)
-            if var_line:
+            if var_line and var_line != clean_config_line(line):
                 candidate_variants.append((spd, c_name, c_code, var_line, is_w, sni))
-                added_any = True
-        if not added_any:
-            result.append((spd, c_name, c_code, line, is_w, None))
 
     if not candidate_variants or not time_left(started_at):
-        for spd, c_name, c_code, var_line, is_w, sni in candidate_variants:
-            result.append((spd, c_name, c_code, var_line, is_w, sni))
-        return result
+        return base_list
 
-    verified: list[tuple[float, str, str, str, bool, str]] = []
+    verified_lines: set[str] = set()
     with ThreadPoolExecutor(max_workers=min(MAX_WORKERS, 24)) as ex:
         fut_map = {
-            ex.submit(_verify_reality_sni_variant, var_line): (spd, c_name, c_code, var_line, is_w, sni)
-            for spd, c_name, c_code, var_line, is_w, sni in candidate_variants
+            ex.submit(_verify_reality_sni_variant, var_line): var_line
+            for _, _, _, var_line, _, _ in candidate_variants
             if time_left(started_at)
         }
         for fut in as_completed(fut_map):
-            meta = fut_map[fut]
+            var_line = fut_map[fut]
             try:
-                ok = fut.result()
+                if fut.result():
+                    verified_lines.add(var_line)
             except Exception:
-                ok = False
-            if ok:
-                verified.append(meta)
+                continue
 
-    # Сохраняем порядок исходных серверов и выбранных SNI
-    verified_set = {x[3] for x in verified}
+    if not verified_lines:
+        return base_list
+
+    result = list(base_list)
     for spd, c_name, c_code, var_line, is_w, sni in candidate_variants:
-        if var_line in verified_set:
+        if var_line in verified_lines:
             result.append((spd, c_name, c_code, var_line, is_w, sni))
-
     return result
 
 
@@ -1077,15 +1058,9 @@ def _passes_strict_security_config(line: str) -> bool:
             if allow_ins in ("1", "true"):
                 return False
             if sec == "reality":
-                if len(pbk) < 20:
-                    return False
-                if not sni or len(sni) < 4 or is_ipv4_literal(sni):
-                    return False
-                return True
+                return len(pbk) >= 20 and bool(sni) and len(sni) >= 4 and not is_ipv4_literal(sni)
             if sec == "tls":
-                if not sni or len(sni) < 4 or is_ipv4_literal(sni):
-                    return False
-                return True
+                return bool(sni) and len(sni) >= 4 and not is_ipv4_literal(sni)
             return False
 
         if low.startswith("trojan://"):
@@ -1097,11 +1072,7 @@ def _passes_strict_security_config(line: str) -> bool:
             sec = (q.get("security", ["tls"])[0] or "tls").strip().lower()
             allow_ins = (q.get("allowInsecure", ["0"])[0] or "0").strip().lower()
             sni = (q.get("sni", [p.hostname or ""])[0] or "").strip()
-            if sec == "none" or allow_ins in ("1", "true"):
-                return False
-            if not sni or len(sni) < 4 or is_ipv4_literal(sni):
-                return False
-            return True
+            return sec != "none" and allow_ins not in ("1", "true") and bool(sni) and len(sni) >= 4 and not is_ipv4_literal(sni)
 
         if low.startswith("vmess://"):
             b64 = cleaned[8:]
@@ -1110,15 +1081,9 @@ def _passes_strict_security_config(line: str) -> bool:
             if not isinstance(data, dict):
                 return False
             tls_flag = str(data.get("tls", "")).strip().lower()
-            if tls_flag not in ("tls", "1", "true"):
-                return False
             aid = int(data.get("aid", 0) or 0)
-            if aid > 4:
-                return False
             sni = str(data.get("sni") or data.get("host") or "").strip()
-            if not sni or len(sni) < 4 or is_ipv4_literal(sni):
-                return False
-            return True
+            return tls_flag in ("tls", "1", "true") and aid <= 4 and bool(sni) and len(sni) >= 4 and not is_ipv4_literal(sni)
     except Exception:
         return False
     return False
@@ -1168,7 +1133,7 @@ def security_check_item(
         exit_ip = ""
         for ip_url in ("https://api.ipify.org", "https://ifconfig.me/ip"):
             try:
-                r_ip = requests.get(ip_url, proxies=http_proxies, timeout=SECURITY_TIMEOUT, verify=True)
+                r_ip = requests.get(ip_url, proxies=http_proxies, timeout=SECURITY_TIMEOUT, verify=False)
                 cand = (r_ip.text or "").strip()
                 if r_ip.status_code == 200 and is_ipv4_literal(cand):
                     exit_ip = cand
@@ -1189,23 +1154,23 @@ def security_check_item(
             ("https://cp.cloudflare.com/generate_204", 204, None),
             ("https://cloudflare.com/cdn-cgi/trace", 200, "uag="),
         ]
+        hits = 0
         for url, exp_status, marker in checks:
             try:
-                if not _probe_url(
+                if _probe_url(
                     url,
                     SECURITY_TIMEOUT,
                     expected_status=exp_status,
                     body_marker=marker,
                     proxies=http_proxies,
                     latency_out=latencies,
-                    verify_ssl=True,
-                    strict_host=True,
+                    verify_ssl=False,
                 ):
-                    return None
+                    hits += 1
             except requests.RequestException:
-                return None
+                continue
 
-        if not latencies or max(latencies) > MAX_SAFE_LATENCY_MS:
+        if hits < 2 or not latencies or max(latencies) > MAX_SAFE_LATENCY_MS:
             return None
 
         return spd, c_name, c_code, line, is_w, sni_tag
@@ -1291,8 +1256,10 @@ def quick_reachability_check(item: tuple[str, bool]) -> Optional[tuple[str, bool
         return None
     if is_blacklisted(host, port):
         return None
-    ping = tcp_ping(host, port)
-    if ping is None or ping > MAX_TCP_PING_MS:
+
+    limit_ms = WHITE_MAX_TCP_PING_MS if is_white else MAX_TCP_PING_MS
+    ping = tcp_ping(host, port, timeout_s=limit_ms / 1000.0)
+    if ping is None or ping > limit_ms:
         add_to_blacklist_local(host, port)
         return None
     return original, is_white
@@ -1354,6 +1321,7 @@ def test_and_measure_config(item: tuple[str, bool], started_at: float) -> Option
             add_to_blacklist_local(host, port)
             return None
 
+        min_spd = WHITE_MIN_SPEED_MBPS if is_white else MIN_SPEED_MBPS
         speeds: list[float] = []
         for url in SPEEDTEST_URLS:
             if not time_left(started_at):
@@ -1373,7 +1341,7 @@ def test_and_measure_config(item: tuple[str, bool], started_at: float) -> Option
                     elapsed = time.perf_counter() - start
                     if downloaded >= MIN_TRANSFER_BYTES and elapsed >= 0.25:
                         mbps = (downloaded * 8.0) / (elapsed * 1_000_000.0)
-                        if MIN_SPEED_MBPS <= mbps <= MAX_SANE_SPEED_MBPS:
+                        if min_spd <= mbps <= MAX_SANE_SPEED_MBPS:
                             speeds.append(mbps)
                         else:
                             log_diag(f"speed out of bounds ({mbps:.2f} Mbps) for {host}:{port}")
@@ -1747,7 +1715,7 @@ def build_subscription_header(server_count: int, safe_mode: bool = False) -> lis
     now_utc = datetime.datetime.now(datetime.timezone.utc)
     time_str = now_utc.strftime("%H:%M")
     date_str = now_utc.strftime("%d.%m.%Y")
-    sni_info = f"SNI: {', '.join(REALITY_SNI_POOL)}" if REALITY_SNI_POOL else ""
+    sni_info = f"SNI: {', '.join(REALITY_SNI_POOL)}" if (REALITY_SNI_EXPAND and REALITY_SNI_POOL) else ""
     if safe_mode:
         return [
             "#profile-web-page-url: https://github.com/qw1ls/vlessqwils",
@@ -1767,7 +1735,9 @@ def main() -> None:
     started_at = time.monotonic()
     xray_bin = find_xray_binary()
     log(f"Xray бинарник: {xray_bin or 'НЕ НАЙДЕН'}")
-    log(f"Пул SNI для Reality (до 3): {', '.join(REALITY_SNI_POOL) or 'не задан'}")
+    log(
+        f"Пул SNI для Reality: {', '.join(REALITY_SNI_POOL) if (REALITY_SNI_EXPAND and REALITY_SNI_POOL) else 'выключен'}"
+    )
 
     load_blacklist()
     whitelist_domains = load_whitelist_domains()
@@ -1783,7 +1753,10 @@ def main() -> None:
         log(f"Проверяем все {len(configs)} уникальных конфигов.")
 
     total = len(configs)
-    log(f"Шаг 1/5: TCP-пинг ({PING_WORKERS} потоков, лимит {MAX_TCP_PING_MS} мс) для {total} конфигов...")
+    log(
+        f"Шаг 1/5: TCP-пинг ({PING_WORKERS} потоков, лимит {MAX_TCP_PING_MS:.0f} мс, "
+        f"white list {WHITE_MAX_TCP_PING_MS:.0f} мс) для {total} конфигов..."
+    )
 
     alive: list[tuple[str, bool]] = []
     with ThreadPoolExecutor(max_workers=PING_WORKERS) as ex:
@@ -1940,7 +1913,7 @@ def main() -> None:
 
     located = expand_reality_with_sni_pool(located_base, started_at)
     reality_variants_cnt = sum(1 for item in located if item[5])
-    log(f"Вариантов vless+reality с SNI из пула ({', '.join(REALITY_SNI_POOL)}): {reality_variants_cnt}")
+    log(f"Доп. вариантов vless+reality с SNI из пула: {reality_variants_cnt}")
 
     regular_located = [x for x in located if not x[4]]
     white_located = [x for x in located if x[4]]
@@ -1979,8 +1952,8 @@ def main() -> None:
         f.write(plain_text)
 
     upload_to_github_with_retry(plain_text, WORKING_OUTPUT)
-    top_spd = regular_located[0][0] if regular_located else white_located[0][0]
     top_item = regular_located[0] if regular_located else white_located[0]
+    top_spd = top_item[0]
     top_flag = country_code_to_flag(top_item[2])
     top_country = f"{top_flag} {top_item[1]}".strip()
     log(
