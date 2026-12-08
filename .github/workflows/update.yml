@@ -2,7 +2,8 @@ name: Update VPN Configs
 
 on:
   schedule:
-    - cron: "*/45 * * * *"
+    - cron: "0 */2 * * *"
+    - cron: "30 1-23/2 * * *"
   workflow_dispatch:
 
 permissions:
@@ -49,6 +50,7 @@ jobs:
           MAX_WORKERS: "28"
           PING_WORKERS: "100"
           MAX_PER_COUNTRY: "20"
+          MAX_SAFE_LATENCY_MS: "1800"
           OUTPUT_FILE: "working_configs.txt"
           SAFE_OUTPUT_FILE: "safe_configs.txt"
           HAPP_JSON_FILE: "happ_servers.json"
