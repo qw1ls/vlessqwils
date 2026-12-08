@@ -45,6 +45,14 @@ SECURITY_TIMEOUT = float(os.getenv("SECURITY_TIMEOUT", "3.5"))
 MAX_SAFE_LATENCY_MS = float(os.getenv("MAX_SAFE_LATENCY_MS", "1800.0"))
 BLACKLIST_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "blacklist_local.txt")
 
+# Пул из 3 SNI для быстрой замены на проверенных vless+reality серверах
+REALITY_SNI_POOL = [
+    d.strip()
+    for d in os.getenv("REALITY_SNI_POOL", "gosuslugi.ru,yandex.ru,ozon.ru").split(",")
+    if d.strip()
+][:3]
+REALITY_SNI_CHECK_TIMEOUT = float(os.getenv("REALITY_SNI_CHECK_TIMEOUT", "3.5"))
+
 TAG_HANDLE = "@qw1lsVPN"
 EU_FLAG = "🇪🇺"
 SAFE_BADGE = "🛡️ безопасный"
@@ -469,6 +477,47 @@ def dedup_key(line: str) -> Optional[str]:
     except Exception:
         pass
     return cleaned
+
+
+def is_vless_reality(line: str) -> bool:
+    cleaned = clean_config_line(line)
+    if not cleaned.lower().startswith("vless://"):
+        return False
+    try:
+        p = urllib.parse.urlparse(cleaned)
+        q = urllib.parse.parse_qs(p.query)
+        sec = (q.get("security", [""])[0] or "").strip().lower()
+        pbk = (q.get("pbk", [""])[0] or "").strip()
+        return sec == "reality" and bool(pbk)
+    except Exception:
+        return False
+
+
+def replace_reality_sni(line: str, new_sni: str) -> Optional[str]:
+    cleaned = clean_config_line(line)
+    if not is_vless_reality(cleaned) or not new_sni:
+        return None
+    try:
+        p = urllib.parse.urlparse(cleaned)
+        params = urllib.parse.parse_qsl(p.query, keep_blank_values=True)
+        updated: list[tuple[str, str]] = []
+        has_sni = False
+        for k, v in params:
+            if k == "sni":
+                updated.append(("sni", new_sni))
+                has_sni = True
+            elif k == "host" and not v:
+                updated.append(("host", new_sni))
+            else:
+                updated.append((k, v))
+        if not has_sni:
+            updated.append(("sni", new_sni))
+        new_query = urllib.parse.urlencode(updated)
+        return urllib.parse.urlunparse(
+            (p.scheme, p.netloc, p.path, p.params, new_query, "")
+        )
+    except Exception:
+        return None
 
 
 def _normalize_network(raw_net: str) -> str:
@@ -927,6 +976,93 @@ def _probe_url(
     return True
 
 
+def _verify_reality_sni_variant(variant_line: str) -> bool:
+    outbound = _line_to_outbound(variant_line)
+    if not outbound:
+        return False
+    http_port = get_free_port()
+    proc, cfg, err_path = _spawn_xray(outbound, http_port)
+    if not proc:
+        return False
+    try:
+        if not wait_for_port(http_port, proc=proc):
+            return False
+        http_proxies = {
+            "http": f"http://127.0.0.1:{http_port}",
+            "https": f"http://127.0.0.1:{http_port}",
+        }
+        for url in BASE_TEST_URLS:
+            try:
+                if _probe_url(url, REALITY_SNI_CHECK_TIMEOUT, proxies=http_proxies):
+                    return True
+            except requests.RequestException:
+                continue
+        return False
+    except Exception:
+        return False
+    finally:
+        _stop_xray(proc, cfg, err_path)
+
+
+def expand_reality_with_sni_pool(
+    located_items: list[tuple[float, str, str, str, bool]],
+    started_at: float,
+) -> list[tuple[float, str, str, str, bool, Optional[str]]]:
+    """
+    Для проверенных vless+reality серверов подставляет до 3 SNI из REALITY_SNI_POOL
+    (например, gosuslugi.ru, yandex.ru, ozon.ru) для быстрой замены при сбое SNI,
+    проверяет работоспособность каждого варианта и сохраняет рабочие варианты.
+    """
+    if not REALITY_SNI_POOL:
+        return [(spd, c_name, c_code, line, is_w, None) for spd, c_name, c_code, line, is_w in located_items]
+
+    result: list[tuple[float, str, str, str, bool, Optional[str]]] = []
+    candidate_variants: list[tuple[float, str, str, str, bool, str]] = []
+
+    for spd, c_name, c_code, line, is_w in located_items:
+        if not is_vless_reality(line):
+            result.append((spd, c_name, c_code, line, is_w, None))
+            continue
+
+        added_any = False
+        for sni in REALITY_SNI_POOL:
+            var_line = replace_reality_sni(line, sni)
+            if var_line:
+                candidate_variants.append((spd, c_name, c_code, var_line, is_w, sni))
+                added_any = True
+        if not added_any:
+            result.append((spd, c_name, c_code, line, is_w, None))
+
+    if not candidate_variants or not time_left(started_at):
+        for spd, c_name, c_code, var_line, is_w, sni in candidate_variants:
+            result.append((spd, c_name, c_code, var_line, is_w, sni))
+        return result
+
+    verified: list[tuple[float, str, str, str, bool, str]] = []
+    with ThreadPoolExecutor(max_workers=min(MAX_WORKERS, 24)) as ex:
+        fut_map = {
+            ex.submit(_verify_reality_sni_variant, var_line): (spd, c_name, c_code, var_line, is_w, sni)
+            for spd, c_name, c_code, var_line, is_w, sni in candidate_variants
+            if time_left(started_at)
+        }
+        for fut in as_completed(fut_map):
+            meta = fut_map[fut]
+            try:
+                ok = fut.result()
+            except Exception:
+                ok = False
+            if ok:
+                verified.append(meta)
+
+    # Сохраняем порядок исходных серверов и выбранных SNI
+    verified_set = {x[3] for x in verified}
+    for spd, c_name, c_code, var_line, is_w, sni in candidate_variants:
+        if var_line in verified_set:
+            result.append((spd, c_name, c_code, var_line, is_w, sni))
+
+    return result
+
+
 def _passes_strict_security_config(line: str) -> bool:
     cleaned = clean_config_line(line)
     low = cleaned.lower()
@@ -989,16 +1125,10 @@ def _passes_strict_security_config(line: str) -> bool:
 
 
 def security_check_item(
-    item: tuple[float, str, str, str, bool],
+    item: tuple[float, str, str, str, bool, Optional[str]],
     started_at: float,
-) -> Optional[tuple[float, str, str, str, bool]]:
-    """
-    Усиленная проверка безопасности поверх уже прошедших отбор рабочих серверов:
-    1) строгие параметры шифрования/SNI/PBK, отсутствие allowInsecure;
-    2) отсутствие локальных/служебных IP и стран из BLOCKED_COUNTRIES;
-    3) проверка выхода трафика, SSL-сертификата, отсутствия редиректов и задержки.
-    """
-    spd, c_name, c_code, line, is_w = item
+) -> Optional[tuple[float, str, str, str, bool, Optional[str]]]:
+    spd, c_name, c_code, line, is_w, sni_tag = item
     if not time_left(started_at):
         return None
     if c_code in BLOCKED_COUNTRIES:
@@ -1035,7 +1165,6 @@ def security_check_item(
             "https": f"http://127.0.0.1:{http_port}",
         }
 
-        # Проверяем реальный exit IP через прокси
         exit_ip = ""
         for ip_url in ("https://api.ipify.org", "https://ifconfig.me/ip"):
             try:
@@ -1054,7 +1183,6 @@ def security_check_item(
         if exit_code in BLOCKED_COUNTRIES:
             return None
 
-        # Проверяем HTTPS с проверкой SSL, без редиректов на другой хост и по задержке
         latencies: list[float] = []
         checks = [
             ("https://www.google.com/generate_204", 204, None),
@@ -1080,7 +1208,7 @@ def security_check_item(
         if not latencies or max(latencies) > MAX_SAFE_LATENCY_MS:
             return None
 
-        return spd, c_name, c_code, line, is_w
+        return spd, c_name, c_code, line, is_w, sni_tag
     except Exception:
         return None
     finally:
@@ -1469,14 +1597,22 @@ def rename_config_with_label(line: str, label: str) -> str:
     return f"{cleaned}#{urllib.parse.quote(label, safe='')}"
 
 
-def format_server_label(idx: int, spd: float, country_display: str, is_white: bool, is_safe: bool = False) -> str:
+def format_server_label(
+    idx: int,
+    spd: float,
+    country_display: str,
+    is_white: bool,
+    is_safe: bool = False,
+    sni_tag: Optional[str] = None,
+) -> str:
+    sni_part = f" | SNI: {sni_tag}" if sni_tag else ""
     if is_safe:
         wl_part = "white list | " if is_white else ""
-        return f"{SAFE_BADGE} | {wl_part}{country_display} | {spd:.1f} Mbps | {TAG_HANDLE}"
+        return f"{SAFE_BADGE} | {wl_part}{country_display}{sni_part} | {spd:.1f} Mbps | {TAG_HANDLE}"
     if is_white:
-        return f"{EU_FLAG} white list | {country_display} | {spd:.1f} Mbps | {TAG_HANDLE}"
+        return f"{EU_FLAG} white list | {country_display}{sni_part} | {spd:.1f} Mbps | {TAG_HANDLE}"
     prefix = "⚡ " if idx < 3 else ""
-    return f"{prefix}{country_display} | {spd:.1f} Mbps | {TAG_HANDLE}"
+    return f"{prefix}{country_display}{sni_part} | {spd:.1f} Mbps | {TAG_HANDLE}"
 
 
 def _build_happ_xray_outbound(line: str, tag: str = "proxy") -> Optional[dict]:
@@ -1484,13 +1620,13 @@ def _build_happ_xray_outbound(line: str, tag: str = "proxy") -> Optional[dict]:
 
 
 def save_happ_country_json(
-    located_items: list[tuple[float, str, str, str, bool]],
+    located_items: list[tuple[float, str, str, str, bool, Optional[str]]],
     file_path: str = HAPP_JSON_FILE,
 ) -> tuple[int, int]:
-    by_country: dict[str, list[tuple[float, str, str, str, bool]]] = {}
-    for spd, country_name, country_code, line, is_w in located_items:
+    by_country: dict[str, list[tuple[float, str, str, str, bool, Optional[str]]]] = {}
+    for spd, country_name, country_code, line, is_w, sni_tag in located_items:
         key = country_name.strip() or "Unknown"
-        by_country.setdefault(key, []).append((spd, key, country_code, line, is_w))
+        by_country.setdefault(key, []).append((spd, key, country_code, line, is_w, sni_tag))
 
     groups: list[dict] = []
     all_profiles: list[dict] = []
@@ -1505,11 +1641,12 @@ def save_happ_country_json(
         flag = country_code_to_flag(items[0][2])
 
         nodes_payload: list[dict] = []
-        for idx, (spd, c_name, c_code, line, is_w) in enumerate(items, 1):
+        for idx, (spd, c_name, c_code, line, is_w, sni_tag) in enumerate(items, 1):
             outbound = _build_happ_xray_outbound(line, tag="proxy")
             if not outbound:
                 continue
-            node_title = f"{flag} {country_lower} #{idx:02d} | {spd:.1f} Mbps | {TAG_HANDLE}"
+            sni_suffix = f" | SNI: {sni_tag}" if sni_tag else ""
+            node_title = f"{flag} {country_lower} #{idx:02d}{sni_suffix} | {spd:.1f} Mbps | {TAG_HANDLE}"
             xray_cfg = {
                 "remarks": node_title,
                 "ps": node_title,
@@ -1540,6 +1677,8 @@ def save_happ_country_json(
                 "group": group_title,
                 "country": c_name,
                 "country_code": c_code,
+                "sni": sni_tag,
+                "sni_pool": REALITY_SNI_POOL if sni_tag else [],
                 "speed_mbps": spd,
                 "white_list": is_w,
                 "uri": rename_config_with_label(line, node_title),
@@ -1567,6 +1706,7 @@ def save_happ_country_json(
         "format": "happ-xray-bundle",
         "updated_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
         "max_per_country": MAX_PER_COUNTRY,
+        "reality_sni_pool": REALITY_SNI_POOL,
         "groups_count": len(groups),
         "total_nodes": len(all_profiles),
         "groups": groups,
@@ -1607,18 +1747,19 @@ def build_subscription_header(server_count: int, safe_mode: bool = False) -> lis
     now_utc = datetime.datetime.now(datetime.timezone.utc)
     time_str = now_utc.strftime("%H:%M")
     date_str = now_utc.strftime("%d.%m.%Y")
+    sni_info = f"SNI: {', '.join(REALITY_SNI_POOL)}" if REALITY_SNI_POOL else ""
     if safe_mode:
         return [
             "#profile-web-page-url: https://github.com/qw1ls/vlessqwils",
             "#support-url: https://t.me/qw1lsVPN",
             "#profile-title: pockompozor SAFE t.me/qw1lsVPN",
-            f"#announce: t.me/qw1lsVPN | {server_count} - безопасных серверов · последнее обновление: {time_str} {date_str} | {DISCLAIMER_SUFFIX}",
+            f"#announce: t.me/qw1lsVPN | {server_count} - безопасных серверов · последнее обновление: {time_str} {date_str} | {sni_info} | {DISCLAIMER_SUFFIX}",
         ]
     return [
         "#profile-web-page-url: https://github.com/qw1ls/vlessqwils",
         "#support-url: https://t.me/qw1lsVPN",
         "#profile-title: pockompozor t.me/qw1lsVPN",
-        f"#announce: t.me/qw1lsVPN | {server_count} - серверов · последнее обновление: {time_str} {date_str} | white list при глушилках! | {DISCLAIMER_SUFFIX}",
+        f"#announce: t.me/qw1lsVPN | {server_count} - серверов · последнее обновление: {time_str} {date_str} | white list при глушилках! | {sni_info} | {DISCLAIMER_SUFFIX}",
     ]
 
 
@@ -1626,6 +1767,7 @@ def main() -> None:
     started_at = time.monotonic()
     xray_bin = find_xray_binary()
     log(f"Xray бинарник: {xray_bin or 'НЕ НАЙДЕН'}")
+    log(f"Пул SNI для Reality (до 3): {', '.join(REALITY_SNI_POOL) or 'не задан'}")
 
     load_blacklist()
     whitelist_domains = load_whitelist_domains()
@@ -1777,7 +1919,7 @@ def main() -> None:
         log("Ни один сервер не прошёл шаг 5 — файл не перезаписан.")
         return
 
-    located: list[tuple[float, str, str, str, bool]] = []
+    located_base: list[tuple[float, str, str, str, bool]] = []
     with ThreadPoolExecutor(max_workers=12) as ex:
         fut_map = {
             ex.submit(detect_exit_location, line): (line, spd, is_w)
@@ -1794,7 +1936,11 @@ def main() -> None:
                 continue
             c_name = (country_name or "Unknown").strip()
             c_code = (country_code or "").strip().upper()
-            located.append((spd, c_name, c_code, line, is_w))
+            located_base.append((spd, c_name, c_code, line, is_w))
+
+    located = expand_reality_with_sni_pool(located_base, started_at)
+    reality_variants_cnt = sum(1 for item in located if item[5])
+    log(f"Вариантов vless+reality с SNI из пула ({', '.join(REALITY_SNI_POOL)}): {reality_variants_cnt}")
 
     regular_located = [x for x in located if not x[4]]
     white_located = [x for x in located if x[4]]
@@ -1804,17 +1950,17 @@ def main() -> None:
 
     final_configs: list[str] = []
 
-    for idx, (spd, c_name, c_code, line, _) in enumerate(regular_located):
+    for idx, (spd, c_name, c_code, line, _, sni_tag) in enumerate(regular_located):
         flag = country_code_to_flag(c_code)
         country_display = f"{flag} {c_name}".strip()
-        label = format_server_label(idx, spd, country_display, is_white=False, is_safe=False)
+        label = format_server_label(idx, spd, country_display, is_white=False, is_safe=False, sni_tag=sni_tag)
         final_configs.append(rename_config_with_label(line, label))
 
     # Белые списки — одним блоком в самом конце подписки
-    for spd, c_name, c_code, line, _ in white_located:
+    for spd, c_name, c_code, line, _, sni_tag in white_located:
         flag = country_code_to_flag(c_code)
         country_display = f"{flag} {c_name}".strip()
-        label = format_server_label(0, spd, country_display, is_white=True, is_safe=False)
+        label = format_server_label(0, spd, country_display, is_white=True, is_safe=False, sni_tag=sni_tag)
         final_configs.append(rename_config_with_label(line, label))
 
     if not final_configs:
@@ -1833,9 +1979,10 @@ def main() -> None:
         f.write(plain_text)
 
     upload_to_github_with_retry(plain_text, WORKING_OUTPUT)
-    top_spd = located[0][0] if located else 0.0
-    top_flag = country_code_to_flag(located[0][2]) if located else "🌐"
-    top_country = f"{top_flag} {located[0][1]}".strip() if located else "Unknown"
+    top_spd = regular_located[0][0] if regular_located else white_located[0][0]
+    top_item = regular_located[0] if regular_located else white_located[0]
+    top_flag = country_code_to_flag(top_item[2])
+    top_country = f"{top_flag} {top_item[1]}".strip()
     log(
         f"Готово! Серверов: {len(final_configs)} (обычных: {len(regular_located)}, "
         f"white list в конце: {len(white_located)}) | Топ-1: {top_country} ({top_spd:.1f} Mbps)"
@@ -1846,7 +1993,7 @@ def main() -> None:
         f"Усиленный этап безопасности: проверяем {len(located)} отфильтрованных серверов "
         f"в {SECURITY_WORKERS} потоках (лимит отклика <= {MAX_SAFE_LATENCY_MS:.0f} мс)..."
     )
-    safe_located: list[tuple[float, str, str, str, bool]] = []
+    safe_located: list[tuple[float, str, str, str, bool, Optional[str]]] = []
     with ThreadPoolExecutor(max_workers=SECURITY_WORKERS) as ex:
         sec_futures = {ex.submit(security_check_item, item, started_at): item for item in located}
         for fut in as_completed(sec_futures):
@@ -1861,16 +2008,16 @@ def main() -> None:
     safe_white = sorted([x for x in safe_located if x[4]], key=lambda x: x[0], reverse=True)
 
     safe_configs: list[str] = []
-    for idx, (spd, c_name, c_code, line, _) in enumerate(safe_regular):
+    for idx, (spd, c_name, c_code, line, _, sni_tag) in enumerate(safe_regular):
         flag = country_code_to_flag(c_code)
         country_display = f"{flag} {c_name}".strip()
-        label = format_server_label(idx, spd, country_display, is_white=False, is_safe=True)
+        label = format_server_label(idx, spd, country_display, is_white=False, is_safe=True, sni_tag=sni_tag)
         safe_configs.append(rename_config_with_label(line, label))
 
-    for spd, c_name, c_code, line, _ in safe_white:
+    for spd, c_name, c_code, line, _, sni_tag in safe_white:
         flag = country_code_to_flag(c_code)
         country_display = f"{flag} {c_name}".strip()
-        label = format_server_label(0, spd, country_display, is_white=True, is_safe=True)
+        label = format_server_label(0, spd, country_display, is_white=True, is_safe=True, sni_tag=sni_tag)
         safe_configs.append(rename_config_with_label(line, label))
 
     if safe_configs:
