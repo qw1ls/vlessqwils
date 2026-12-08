@@ -1,34 +1,34 @@
 {
   "format": "happ-xray-bundle",
-  "updated_at": "2026-12-08T13:31:09.684352+00:00",
+  "updated_at": "2026-12-08T16:57:28.572456+00:00",
   "max_per_country": 20,
   "reality_sni_pool": [
     "gosuslugi.ru",
     "yandex.ru",
     "ozon.ru"
   ],
-  "groups_count": 6,
-  "total_nodes": 14,
+  "groups_count": 5,
+  "total_nodes": 15,
   "groups": [
     {
-      "name": "germany | 4 нод | @qw1lsVPN",
+      "name": "germany | 5 нод | @qw1lsVPN",
       "country": "Germany",
       "flag": "🇩🇪",
-      "nodes_count": 4,
+      "nodes_count": 5,
       "nodes": [
         {
-          "name": "🇩🇪 germany #01 | 43.5 Mbps | @qw1lsVPN",
-          "group": "germany | 4 нод | @qw1lsVPN",
+          "name": "🇩🇪 germany #01 | 28.1 Mbps | @qw1lsVPN",
+          "group": "germany | 5 нод | @qw1lsVPN",
           "country": "Germany",
           "country_code": "DE",
           "sni": null,
           "sni_pool": [],
-          "speed_mbps": 43.5,
+          "speed_mbps": 28.1,
           "white_list": false,
-          "uri": "vmess://eyJhZGQiOiAiOTEuMTA3LjE2OS4yMjQiLCAiaG9zdCI6ICJnb29nbGUud2hhdHNhcHAuc25hcHAudG9yb2IuYmFzYWxhbS5kbnMtbG9vay5zcGFjZS4iLCAiaWQiOiAiMDE0ZjhiZjYtOTIyMS00Zjk5LTgzOGYtNGMxNmNhOTAzMzRmIiwgIm5ldCI6ICJodHRwdXBncmFkZSIsICJwYXRoIjogIi8iLCAicG9ydCI6IDgwLCAicHMiOiAi8J+HqfCfh6ogZ2VybWFueSAjMDEgfCA0My41IE1icHMgfCBAcXcxbHNWUE4iLCAic2N5IjogImF1dG8iLCAidGxzIjogIm5vbmUiLCAidiI6ICIyIn0=",
+          "uri": "vmess://eyJhZGQiOiAiOTEuMTA3LjE2OS4yMjQiLCAiaG9zdCI6ICJnb29nbGUud2hhdHNhcHAuc25hcHAudG9yb2IuYmFzYWxhbS5kbnMtbG9vay5zcGFjZS4iLCAiaWQiOiAiMDE0ZjhiZjYtOTIyMS00Zjk5LTgzOGYtNGMxNmNhOTAzMzRmIiwgIm5ldCI6ICJodHRwdXBncmFkZSIsICJwYXRoIjogIi8iLCAicG9ydCI6IDgwLCAicHMiOiAi8J+HqfCfh6ogZ2VybWFueSAjMDEgfCAyOC4xIE1icHMgfCBAcXcxbHNWUE4iLCAic2N5IjogImF1dG8iLCAidGxzIjogIm5vbmUiLCAidiI6ICIyIn0=",
           "xray": {
-            "remarks": "🇩🇪 germany #01 | 43.5 Mbps | @qw1lsVPN",
-            "ps": "🇩🇪 germany #01 | 43.5 Mbps | @qw1lsVPN",
+            "remarks": "🇩🇪 germany #01 | 28.1 Mbps | @qw1lsVPN",
+            "ps": "🇩🇪 germany #01 | 28.1 Mbps | @qw1lsVPN",
             "log": {
               "loglevel": "warning"
             },
@@ -89,86 +89,8 @@
           }
         },
         {
-          "name": "🇩🇪 germany #02 | SNI: ozon.ru | 31.3 Mbps | @qw1lsVPN",
-          "group": "germany | 4 нод | @qw1lsVPN",
-          "country": "Germany",
-          "country_code": "DE",
-          "sni": "ozon.ru",
-          "sni_pool": [
-            "gosuslugi.ru",
-            "yandex.ru",
-            "ozon.ru"
-          ],
-          "speed_mbps": 31.3,
-          "white_list": false,
-          "uri": "vless://fbcfc513-04da-40dc-ae87-c48466dd1d35@46.149.68.20:8457?encryption=none&flow=xtls-rprx-vision&pbk=Z4c6jB-9KBN0U1mcLgP_bg5PuAG_wHF7Mw8dnZScSxA&security=reality&sid=802d309a6102f126&sni=ozon.ru&type=tcp&fp=safari#%F0%9F%87%A9%F0%9F%87%AA%20germany%20%2302%20%7C%20SNI%3A%20ozon.ru%20%7C%2031.3%20Mbps%20%7C%20%40qw1lsVPN",
-          "xray": {
-            "remarks": "🇩🇪 germany #02 | SNI: ozon.ru | 31.3 Mbps | @qw1lsVPN",
-            "ps": "🇩🇪 germany #02 | SNI: ozon.ru | 31.3 Mbps | @qw1lsVPN",
-            "log": {
-              "loglevel": "warning"
-            },
-            "inbounds": [
-              {
-                "tag": "socks-in",
-                "port": 10808,
-                "listen": "127.0.0.1",
-                "protocol": "socks",
-                "settings": {
-                  "udp": true
-                }
-              },
-              {
-                "tag": "http-in",
-                "port": 10809,
-                "listen": "127.0.0.1",
-                "protocol": "http"
-              }
-            ],
-            "outbounds": [
-              {
-                "tag": "proxy",
-                "protocol": "vless",
-                "settings": {
-                  "vnext": [
-                    {
-                      "address": "46.149.68.20",
-                      "port": 8457,
-                      "users": [
-                        {
-                          "id": "fbcfc513-04da-40dc-ae87-c48466dd1d35",
-                          "encryption": "none",
-                          "flow": "xtls-rprx-vision"
-                        }
-                      ]
-                    }
-                  ]
-                },
-                "streamSettings": {
-                  "network": "tcp",
-                  "security": "reality",
-                  "realitySettings": {
-                    "fingerprint": "safari",
-                    "serverName": "ozon.ru",
-                    "publicKey": "Z4c6jB-9KBN0U1mcLgP_bg5PuAG_wHF7Mw8dnZScSxA",
-                    "shortId": "802d309a6102f126"
-                  }
-                }
-              },
-              {
-                "tag": "direct",
-                "protocol": "freedom"
-              },
-              {
-                "tag": "block",
-                "protocol": "blackhole"
-              }
-            ]
-          }
-        },
-        {
-          "name": "🇩🇪 germany #03 | SNI: gosuslugi.ru | 4.9 Mbps | @qw1lsVPN",
-          "group": "germany | 4 нод | @qw1lsVPN",
+          "name": "🇩🇪 germany #02 | SNI: gosuslugi.ru | 5.8 Mbps | @qw1lsVPN",
+          "group": "germany | 5 нод | @qw1lsVPN",
           "country": "Germany",
           "country_code": "DE",
           "sni": "gosuslugi.ru",
@@ -177,12 +99,12 @@
             "yandex.ru",
             "ozon.ru"
           ],
-          "speed_mbps": 4.9,
+          "speed_mbps": 5.8,
           "white_list": false,
-          "uri": "vless://fbcfc513-04da-40dc-ae87-c48466dd1d35@178.104.236.189:8455?flow=xtls-rprx-vision&fp=firefox&pbk=Z4c6jB-9KBN0U1mcLgP_bg5PuAG_wHF7Mw8dnZScSxA&security=reality&sid=802d309a6102f126&sni=gosuslugi.ru&type=tcp#%F0%9F%87%A9%F0%9F%87%AA%20germany%20%2303%20%7C%20SNI%3A%20gosuslugi.ru%20%7C%204.9%20Mbps%20%7C%20%40qw1lsVPN",
+          "uri": "vless://fbcfc513-04da-40dc-ae87-c48466dd1d35@178.104.236.189:8455?flow=xtls-rprx-vision&fp=firefox&pbk=Z4c6jB-9KBN0U1mcLgP_bg5PuAG_wHF7Mw8dnZScSxA&security=reality&sid=802d309a6102f126&sni=gosuslugi.ru&type=tcp#%F0%9F%87%A9%F0%9F%87%AA%20germany%20%2302%20%7C%20SNI%3A%20gosuslugi.ru%20%7C%205.8%20Mbps%20%7C%20%40qw1lsVPN",
           "xray": {
-            "remarks": "🇩🇪 germany #03 | SNI: gosuslugi.ru | 4.9 Mbps | @qw1lsVPN",
-            "ps": "🇩🇪 germany #03 | SNI: gosuslugi.ru | 4.9 Mbps | @qw1lsVPN",
+            "remarks": "🇩🇪 germany #02 | SNI: gosuslugi.ru | 5.8 Mbps | @qw1lsVPN",
+            "ps": "🇩🇪 germany #02 | SNI: gosuslugi.ru | 5.8 Mbps | @qw1lsVPN",
             "log": {
               "loglevel": "warning"
             },
@@ -245,8 +167,8 @@
           }
         },
         {
-          "name": "🇩🇪 germany #04 | SNI: ozon.ru | 4.9 Mbps | @qw1lsVPN",
-          "group": "germany | 4 нод | @qw1lsVPN",
+          "name": "🇩🇪 germany #03 | SNI: ozon.ru | 5.8 Mbps | @qw1lsVPN",
+          "group": "germany | 5 нод | @qw1lsVPN",
           "country": "Germany",
           "country_code": "DE",
           "sni": "ozon.ru",
@@ -255,12 +177,12 @@
             "yandex.ru",
             "ozon.ru"
           ],
-          "speed_mbps": 4.9,
+          "speed_mbps": 5.8,
           "white_list": false,
-          "uri": "vless://fbcfc513-04da-40dc-ae87-c48466dd1d35@178.104.236.189:8455?flow=xtls-rprx-vision&fp=firefox&pbk=Z4c6jB-9KBN0U1mcLgP_bg5PuAG_wHF7Mw8dnZScSxA&security=reality&sid=802d309a6102f126&sni=ozon.ru&type=tcp#%F0%9F%87%A9%F0%9F%87%AA%20germany%20%2304%20%7C%20SNI%3A%20ozon.ru%20%7C%204.9%20Mbps%20%7C%20%40qw1lsVPN",
+          "uri": "vless://fbcfc513-04da-40dc-ae87-c48466dd1d35@178.104.236.189:8455?flow=xtls-rprx-vision&fp=firefox&pbk=Z4c6jB-9KBN0U1mcLgP_bg5PuAG_wHF7Mw8dnZScSxA&security=reality&sid=802d309a6102f126&sni=ozon.ru&type=tcp#%F0%9F%87%A9%F0%9F%87%AA%20germany%20%2303%20%7C%20SNI%3A%20ozon.ru%20%7C%205.8%20Mbps%20%7C%20%40qw1lsVPN",
           "xray": {
-            "remarks": "🇩🇪 germany #04 | SNI: ozon.ru | 4.9 Mbps | @qw1lsVPN",
-            "ps": "🇩🇪 germany #04 | SNI: ozon.ru | 4.9 Mbps | @qw1lsVPN",
+            "remarks": "🇩🇪 germany #03 | SNI: ozon.ru | 5.8 Mbps | @qw1lsVPN",
+            "ps": "🇩🇪 germany #03 | SNI: ozon.ru | 5.8 Mbps | @qw1lsVPN",
             "log": {
               "loglevel": "warning"
             },
@@ -321,28 +243,98 @@
               }
             ]
           }
-        }
-      ]
-    },
-    {
-      "name": "united states | 3 нод | @qw1lsVPN",
-      "country": "United States",
-      "flag": "🇺🇸",
-      "nodes_count": 3,
-      "nodes": [
+        },
         {
-          "name": "🇺🇸 united states #01 | 130.5 Mbps | @qw1lsVPN",
-          "group": "united states | 3 нод | @qw1lsVPN",
-          "country": "United States",
-          "country_code": "US",
+          "name": "🇩🇪 germany #04 | SNI: gosuslugi.ru | 2.9 Mbps | @qw1lsVPN",
+          "group": "germany | 5 нод | @qw1lsVPN",
+          "country": "Germany",
+          "country_code": "DE",
+          "sni": "gosuslugi.ru",
+          "sni_pool": [
+            "gosuslugi.ru",
+            "yandex.ru",
+            "ozon.ru"
+          ],
+          "speed_mbps": 2.9,
+          "white_list": false,
+          "uri": "vless://fbcfc513-04da-40dc-ae87-c48466dd1d35@46.149.68.20:8457?encryption=none&flow=xtls-rprx-vision&pbk=Z4c6jB-9KBN0U1mcLgP_bg5PuAG_wHF7Mw8dnZScSxA&security=reality&sid=802d309a6102f126&sni=gosuslugi.ru&type=tcp&fp=safari#%F0%9F%87%A9%F0%9F%87%AA%20germany%20%2304%20%7C%20SNI%3A%20gosuslugi.ru%20%7C%202.9%20Mbps%20%7C%20%40qw1lsVPN",
+          "xray": {
+            "remarks": "🇩🇪 germany #04 | SNI: gosuslugi.ru | 2.9 Mbps | @qw1lsVPN",
+            "ps": "🇩🇪 germany #04 | SNI: gosuslugi.ru | 2.9 Mbps | @qw1lsVPN",
+            "log": {
+              "loglevel": "warning"
+            },
+            "inbounds": [
+              {
+                "tag": "socks-in",
+                "port": 10808,
+                "listen": "127.0.0.1",
+                "protocol": "socks",
+                "settings": {
+                  "udp": true
+                }
+              },
+              {
+                "tag": "http-in",
+                "port": 10809,
+                "listen": "127.0.0.1",
+                "protocol": "http"
+              }
+            ],
+            "outbounds": [
+              {
+                "tag": "proxy",
+                "protocol": "vless",
+                "settings": {
+                  "vnext": [
+                    {
+                      "address": "46.149.68.20",
+                      "port": 8457,
+                      "users": [
+                        {
+                          "id": "fbcfc513-04da-40dc-ae87-c48466dd1d35",
+                          "encryption": "none",
+                          "flow": "xtls-rprx-vision"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "streamSettings": {
+                  "network": "tcp",
+                  "security": "reality",
+                  "realitySettings": {
+                    "fingerprint": "safari",
+                    "serverName": "gosuslugi.ru",
+                    "publicKey": "Z4c6jB-9KBN0U1mcLgP_bg5PuAG_wHF7Mw8dnZScSxA",
+                    "shortId": "802d309a6102f126"
+                  }
+                }
+              },
+              {
+                "tag": "direct",
+                "protocol": "freedom"
+              },
+              {
+                "tag": "block",
+                "protocol": "blackhole"
+              }
+            ]
+          }
+        },
+        {
+          "name": "🇩🇪 germany #05 | 1.6 Mbps | @qw1lsVPN",
+          "group": "germany | 5 нод | @qw1lsVPN",
+          "country": "Germany",
+          "country_code": "DE",
           "sni": null,
           "sni_pool": [],
-          "speed_mbps": 130.5,
+          "speed_mbps": 1.6,
           "white_list": false,
-          "uri": "vmess://eyJ2IjogIjIiLCAicHMiOiAi8J+HuvCfh7ggdW5pdGVkIHN0YXRlcyAjMDEgfCAxMzAuNSBNYnBzIHwgQHF3MWxzVlBOIiwgImFkZCI6ICI2Ny4yMjAuODUuNDYiLCAicG9ydCI6ICIxODAwMCIsICJpZCI6ICJmOGM4ZGMzZC0wZDM3LTQ2YjAtOGIzNC1hNzIzMjg4MmZjZmUiLCAiYWlkIjogIjAiLCAic2N5IjogImFlcy0xMjgtZ2NtIiwgIm5ldCI6ICJ0Y3AiLCAidHlwZSI6ICIiLCAidGxzIjogIiJ9",
+          "uri": "vmess://eyJhZGQiOiAidmxlc3NlLmZzb253b24udGVjaCIsICJhaWQiOiAiMCIsICJhbHBuIjogIiIsICJiYXRjaCI6ICIiLCAiZWNoQ29uZmlnTGlzdCI6ICIiLCAiZWNoU2VydmVyS2V5cyI6ICIiLCAiZmFrZWhvc3RfZG9tYWluIjogIiIsICJmcCI6ICIiLCAiaG9zdCI6ICJ2bGVzc2UuZnNvbndvbi50ZWNoIiwgImlkIjogIjExMDBiNjMyLWQ4MmYtNDQyNy1hZTZiLTYwOGNiZWI0OGQ0NiIsICJpbnRlcnZhbCI6ICIiLCAibGVuZ3RoIjogIiIsICJtdXgiOiAiIiwgIm11eENvbmN1cnJlbmN5IjogIiIsICJuZXQiOiAid3MiLCAicGFja2V0cyI6ICIiLCAicGF0aCI6ICIvdm1lc3MiLCAicG9ydCI6ICI4MDgwIiwgInBzIjogIvCfh6nwn4eqIGdlcm1hbnkgIzA1IHwgMS42IE1icHMgfCBAcXcxbHNWUE4iLCAic2N5IjogImF1dG8iLCAic25pIjogIiIsICJ0bHMiOiAiIiwgInR5cGUiOiAiIiwgInYiOiAiMiIsICJ4aHR0cF9leHRyYSI6ICIifQ==",
           "xray": {
-            "remarks": "🇺🇸 united states #01 | 130.5 Mbps | @qw1lsVPN",
-            "ps": "🇺🇸 united states #01 | 130.5 Mbps | @qw1lsVPN",
+            "remarks": "🇩🇪 germany #05 | 1.6 Mbps | @qw1lsVPN",
+            "ps": "🇩🇪 germany #05 | 1.6 Mbps | @qw1lsVPN",
             "log": {
               "loglevel": "warning"
             },
@@ -370,7 +362,163 @@
                 "settings": {
                   "vnext": [
                     {
-                      "address": "67.220.85.46",
+                      "address": "vlesse.fsonwon.tech",
+                      "port": 8080,
+                      "users": [
+                        {
+                          "id": "1100b632-d82f-4427-ae6b-608cbeb48d46",
+                          "alterId": 0,
+                          "security": "auto"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "streamSettings": {
+                  "network": "ws",
+                  "security": "none",
+                  "wsSettings": {
+                    "path": "/vmess",
+                    "headers": {
+                      "Host": "vlesse.fsonwon.tech"
+                    }
+                  }
+                }
+              },
+              {
+                "tag": "direct",
+                "protocol": "freedom"
+              },
+              {
+                "tag": "block",
+                "protocol": "blackhole"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "united states | 5 нод | @qw1lsVPN",
+      "country": "United States",
+      "flag": "🇺🇸",
+      "nodes_count": 5,
+      "nodes": [
+        {
+          "name": "🇺🇸 united states #01 | 114.7 Mbps | @qw1lsVPN",
+          "group": "united states | 5 нод | @qw1lsVPN",
+          "country": "United States",
+          "country_code": "US",
+          "sni": null,
+          "sni_pool": [],
+          "speed_mbps": 114.7,
+          "white_list": false,
+          "uri": "vmess://eyJhZGQiOiAiMTI5LjE0Ni43Ny4yNDgiLCAiYWlkIjogMCwgImlkIjogImY4MzZjNzM2LTg3ZmMtNGZkZS1hYWJjLTAwODU3ZWNkZmYzZSIsICJuZXQiOiAid3MiLCAicGF0aCI6ICIvY2N0djEzLm0zdTgiLCAicG9ydCI6IDM5NDk1LCAicHMiOiAi8J+HuvCfh7ggdW5pdGVkIHN0YXRlcyAjMDEgfCAxMTQuNyBNYnBzIHwgQHF3MWxzVlBOIiwgInNjeSI6ICJhdXRvIiwgInNraXAtY2VydC12ZXJpZnkiOiB0cnVlLCAidGxzIjogIiIsICJ0eXBlIjogIm5vbmUiLCAidiI6ICIyIn0=",
+          "xray": {
+            "remarks": "🇺🇸 united states #01 | 114.7 Mbps | @qw1lsVPN",
+            "ps": "🇺🇸 united states #01 | 114.7 Mbps | @qw1lsVPN",
+            "log": {
+              "loglevel": "warning"
+            },
+            "inbounds": [
+              {
+                "tag": "socks-in",
+                "port": 10808,
+                "listen": "127.0.0.1",
+                "protocol": "socks",
+                "settings": {
+                  "udp": true
+                }
+              },
+              {
+                "tag": "http-in",
+                "port": 10809,
+                "listen": "127.0.0.1",
+                "protocol": "http"
+              }
+            ],
+            "outbounds": [
+              {
+                "tag": "proxy",
+                "protocol": "vmess",
+                "settings": {
+                  "vnext": [
+                    {
+                      "address": "129.146.77.248",
+                      "port": 39495,
+                      "users": [
+                        {
+                          "id": "f836c736-87fc-4fde-aabc-00857ecdff3e",
+                          "alterId": 0,
+                          "security": "auto"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "streamSettings": {
+                  "network": "ws",
+                  "security": "none",
+                  "wsSettings": {
+                    "path": "/cctv13.m3u8",
+                    "headers": {
+                      "Host": "129.146.77.248"
+                    }
+                  }
+                }
+              },
+              {
+                "tag": "direct",
+                "protocol": "freedom"
+              },
+              {
+                "tag": "block",
+                "protocol": "blackhole"
+              }
+            ]
+          }
+        },
+        {
+          "name": "🇺🇸 united states #02 | 78.4 Mbps | @qw1lsVPN",
+          "group": "united states | 5 нод | @qw1lsVPN",
+          "country": "United States",
+          "country_code": "US",
+          "sni": null,
+          "sni_pool": [],
+          "speed_mbps": 78.4,
+          "white_list": false,
+          "uri": "vmess://eyJhZGQiOiAiMzguMTEwLjEuMjQ2IiwgImFpZCI6ICIwIiwgImFscG4iOiAiIiwgImJhdGNoIjogIiIsICJlY2hDb25maWdMaXN0IjogIiIsICJlY2hTZXJ2ZXJLZXlzIjogIiIsICJmYWtlaG9zdF9kb21haW4iOiAiIiwgImZwIjogIiIsICJob3N0IjogIiIsICJpZCI6ICJmOGM4ZGMzZC0wZDM3LTQ2YjAtOGIzNC1hNzIzMjg4MmZjZmUiLCAiaW50ZXJ2YWwiOiAiIiwgImxlbmd0aCI6ICIiLCAibXV4IjogIiIsICJtdXhDb25jdXJyZW5jeSI6ICIiLCAibmV0IjogInRjcCIsICJwYWNrZXRzIjogIiIsICJwYXRoIjogIiIsICJwb3J0IjogIjE4MDAwIiwgInBzIjogIvCfh7rwn4e4IHVuaXRlZCBzdGF0ZXMgIzAyIHwgNzguNCBNYnBzIHwgQHF3MWxzVlBOIiwgInNjeSI6ICJub25lIiwgInNuaSI6ICIiLCAidGxzIjogIiIsICJ0eXBlIjogIm5vbmUiLCAidiI6ICIyIiwgInhodHRwX2V4dHJhIjogIiJ9",
+          "xray": {
+            "remarks": "🇺🇸 united states #02 | 78.4 Mbps | @qw1lsVPN",
+            "ps": "🇺🇸 united states #02 | 78.4 Mbps | @qw1lsVPN",
+            "log": {
+              "loglevel": "warning"
+            },
+            "inbounds": [
+              {
+                "tag": "socks-in",
+                "port": 10808,
+                "listen": "127.0.0.1",
+                "protocol": "socks",
+                "settings": {
+                  "udp": true
+                }
+              },
+              {
+                "tag": "http-in",
+                "port": 10809,
+                "listen": "127.0.0.1",
+                "protocol": "http"
+              }
+            ],
+            "outbounds": [
+              {
+                "tag": "proxy",
+                "protocol": "vmess",
+                "settings": {
+                  "vnext": [
+                    {
+                      "address": "38.110.1.246",
                       "port": 18000,
                       "users": [
                         {
@@ -399,18 +547,18 @@
           }
         },
         {
-          "name": "🇺🇸 united states #02 | 56.0 Mbps | @qw1lsVPN",
-          "group": "united states | 3 нод | @qw1lsVPN",
+          "name": "🇺🇸 united states #03 | 55.1 Mbps | @qw1lsVPN",
+          "group": "united states | 5 нод | @qw1lsVPN",
           "country": "United States",
           "country_code": "US",
           "sni": null,
           "sni_pool": [],
-          "speed_mbps": 56.0,
+          "speed_mbps": 55.1,
           "white_list": true,
-          "uri": "vmess://eyJhZGQiOiAiODQuMTcuNDEuMiIsICJhaWQiOiAiMCIsICJhbHBuIjogIiIsICJiYXRjaCI6ICIiLCAiZWNoQ29uZmlnTGlzdCI6ICIiLCAiZWNoU2VydmVyS2V5cyI6ICIiLCAiZmFrZWhvc3RfZG9tYWluIjogIiIsICJmcCI6ICIiLCAiaG9zdCI6ICIiLCAiaWQiOiAiZjhjOGRjM2QtMGQzNy00NmIwLThiMzQtYTcyMzI4ODJmY2ZlIiwgImludGVydmFsIjogIiIsICJsZW5ndGgiOiAiIiwgIm11eCI6ICIiLCAibXV4Q29uY3VycmVuY3kiOiAiIiwgIm5ldCI6ICJ0Y3AiLCAicGFja2V0cyI6ICIiLCAicGF0aCI6ICIiLCAicG9ydCI6ICIxODAwMCIsICJwcyI6ICLwn4e68J+HuCB1bml0ZWQgc3RhdGVzICMwMiB8IDU2LjAgTWJwcyB8IEBxdzFsc1ZQTiIsICJzY3kiOiAiYXV0byIsICJzbmkiOiAiIiwgInRscyI6ICIiLCAidHlwZSI6ICJub25lIiwgInYiOiAiMiIsICJ4aHR0cF9leHRyYSI6ICIifQ==",
+          "uri": "vmess://eyJhZGQiOiAiODQuMTcuNDEuMiIsICJhaWQiOiAiMCIsICJhbHBuIjogIiIsICJiYXRjaCI6ICIiLCAiZWNoQ29uZmlnTGlzdCI6ICIiLCAiZWNoU2VydmVyS2V5cyI6ICIiLCAiZmFrZWhvc3RfZG9tYWluIjogIiIsICJmcCI6ICIiLCAiaG9zdCI6ICIiLCAiaWQiOiAiZjhjOGRjM2QtMGQzNy00NmIwLThiMzQtYTcyMzI4ODJmY2ZlIiwgImludGVydmFsIjogIiIsICJsZW5ndGgiOiAiIiwgIm11eCI6ICIiLCAibXV4Q29uY3VycmVuY3kiOiAiIiwgIm5ldCI6ICJ0Y3AiLCAicGFja2V0cyI6ICIiLCAicGF0aCI6ICIiLCAicG9ydCI6ICIxODAwMCIsICJwcyI6ICLwn4e68J+HuCB1bml0ZWQgc3RhdGVzICMwMyB8IDU1LjEgTWJwcyB8IEBxdzFsc1ZQTiIsICJzY3kiOiAiYXV0byIsICJzbmkiOiAiIiwgInRscyI6ICIiLCAidHlwZSI6ICJub25lIiwgInYiOiAiMiIsICJ4aHR0cF9leHRyYSI6ICIifQ==",
           "xray": {
-            "remarks": "🇺🇸 united states #02 | 56.0 Mbps | @qw1lsVPN",
-            "ps": "🇺🇸 united states #02 | 56.0 Mbps | @qw1lsVPN",
+            "remarks": "🇺🇸 united states #03 | 55.1 Mbps | @qw1lsVPN",
+            "ps": "🇺🇸 united states #03 | 55.1 Mbps | @qw1lsVPN",
             "log": {
               "loglevel": "warning"
             },
@@ -467,18 +615,18 @@
           }
         },
         {
-          "name": "🇺🇸 united states #03 | 7.2 Mbps | @qw1lsVPN",
-          "group": "united states | 3 нод | @qw1lsVPN",
+          "name": "🇺🇸 united states #04 | 39.8 Mbps | @qw1lsVPN",
+          "group": "united states | 5 нод | @qw1lsVPN",
           "country": "United States",
           "country_code": "US",
           "sni": null,
           "sni_pool": [],
-          "speed_mbps": 7.2,
+          "speed_mbps": 39.8,
           "white_list": false,
-          "uri": "vmess://eyJhZGQiOiAiMTY5LjE5Ny4xNDIuMjIiLCAicG9ydCI6ICIxODAwMCIsICJpZCI6ICJmOGM4ZGMzZC0wZDM3LTQ2YjAtOGIzNC1hNzIzMjg4MmZjZmUiLCAiYWlkIjogIjAiLCAic2N5IjogImF1dG8iLCAibmV0IjogInRjcCIsICJ2IjogIjIiLCAicHMiOiAi8J+HuvCfh7ggdW5pdGVkIHN0YXRlcyAjMDMgfCA3LjIgTWJwcyB8IEBxdzFsc1ZQTiIsICJob3N0IjogIiIsICJwYXRoIjogIiIsICJ0bHMiOiAiIiwgInNuaSI6ICIiLCAidHlwZSI6ICJub25lIiwgInNlcnZlclBvcnQiOiAwLCAibmF0aW9uIjogIiJ9",
+          "uri": "vmess://eyJhZGQiOiAiMTY5LjE5Ny4xNDIuMjIiLCAicG9ydCI6ICIxODAwMCIsICJpZCI6ICJmOGM4ZGMzZC0wZDM3LTQ2YjAtOGIzNC1hNzIzMjg4MmZjZmUiLCAiYWlkIjogIjAiLCAic2N5IjogImF1dG8iLCAibmV0IjogInRjcCIsICJ2IjogIjIiLCAicHMiOiAi8J+HuvCfh7ggdW5pdGVkIHN0YXRlcyAjMDQgfCAzOS44IE1icHMgfCBAcXcxbHNWUE4iLCAiaG9zdCI6ICIiLCAicGF0aCI6ICIiLCAidGxzIjogIiIsICJzbmkiOiAiIiwgInR5cGUiOiAibm9uZSIsICJzZXJ2ZXJQb3J0IjogMCwgIm5hdGlvbiI6ICIifQ==",
           "xray": {
-            "remarks": "🇺🇸 united states #03 | 7.2 Mbps | @qw1lsVPN",
-            "ps": "🇺🇸 united states #03 | 7.2 Mbps | @qw1lsVPN",
+            "remarks": "🇺🇸 united states #04 | 39.8 Mbps | @qw1lsVPN",
+            "ps": "🇺🇸 united states #04 | 39.8 Mbps | @qw1lsVPN",
             "log": {
               "loglevel": "warning"
             },
@@ -533,28 +681,20 @@
               }
             ]
           }
-        }
-      ]
-    },
-    {
-      "name": "canada | 2 нод | @qw1lsVPN",
-      "country": "Canada",
-      "flag": "🇨🇦",
-      "nodes_count": 2,
-      "nodes": [
+        },
         {
-          "name": "🇨🇦 canada #01 | 50.6 Mbps | @qw1lsVPN",
-          "group": "canada | 2 нод | @qw1lsVPN",
-          "country": "Canada",
-          "country_code": "CA",
+          "name": "🇺🇸 united states #05 | 39.5 Mbps | @qw1lsVPN",
+          "group": "united states | 5 нод | @qw1lsVPN",
+          "country": "United States",
+          "country_code": "US",
           "sni": null,
           "sni_pool": [],
-          "speed_mbps": 50.6,
+          "speed_mbps": 39.5,
           "white_list": false,
-          "uri": "vmess://eyJhZGQiOiAiMTM0LjE5NS4xOTYuMjExIiwgImFpZCI6ICIwIiwgImFscG4iOiAiIiwgImNwIjogIiIsICJjcyI6ICIiLCAiZGlhbE1vZGUiOiAiIiwgImVzciI6ICIiLCAiZnAiOiAiIiwgImhvc3QiOiAibGVhcm4uaGVhbHRoY2FyZWpvYnNodWJlbmhhbmNlbWVkaWNhbHByb2Zlc3Npb25hbHNraWxsc3RvZGF5LmNvbSIsICJpZCI6ICJmOGM4ZGMzZC0wZDM3LTQ2YjAtOGIzNC1hNzIzMjg4MmZjZmUiLCAiaW5zZWN1cmUiOiAiMCIsICJuZXQiOiAidGNwIiwgInBhdGgiOiAiLyIsICJwY3MiOiAiIiwgInBvcnQiOiAiMTgwMDAiLCAicHMiOiAi8J+HqPCfh6YgY2FuYWRhICMwMSB8IDUwLjYgTWJwcyB8IEBxdzFsc1ZQTiIsICJzY3kiOiAiYXV0byIsICJzbmkiOiAibGVhcm4uaGVhbHRoY2FyZWpvYnNodWJlbmhhbmNlbWVkaWNhbHByb2Zlc3Npb25hbHNraWxsc3RvZGF5LmNvbSIsICJ0bHMiOiAiIiwgInR1dCI6ICIiLCAidHlwZSI6ICJub25lIiwgInYiOiAiMiIsICJ2Y24iOiAiIn0=",
+          "uri": "vmess://eyJ2IjogIjIiLCAicHMiOiAi8J+HuvCfh7ggdW5pdGVkIHN0YXRlcyAjMDUgfCAzOS41IE1icHMgfCBAcXcxbHNWUE4iLCAiYWRkIjogIjY3LjIyMC44NS40NiIsICJwb3J0IjogIjE4MDAwIiwgImlkIjogImY4YzhkYzNkLTBkMzctNDZiMC04YjM0LWE3MjMyODgyZmNmZSIsICJhaWQiOiAiMCIsICJzY3kiOiAiYWVzLTEyOC1nY20iLCAibmV0IjogInRjcCIsICJ0eXBlIjogIiIsICJ0bHMiOiAiIn0=",
           "xray": {
-            "remarks": "🇨🇦 canada #01 | 50.6 Mbps | @qw1lsVPN",
-            "ps": "🇨🇦 canada #01 | 50.6 Mbps | @qw1lsVPN",
+            "remarks": "🇺🇸 united states #05 | 39.5 Mbps | @qw1lsVPN",
+            "ps": "🇺🇸 united states #05 | 39.5 Mbps | @qw1lsVPN",
             "log": {
               "loglevel": "warning"
             },
@@ -582,7 +722,7 @@
                 "settings": {
                   "vnext": [
                     {
-                      "address": "134.195.196.211",
+                      "address": "67.220.85.46",
                       "port": 18000,
                       "users": [
                         {
@@ -609,20 +749,28 @@
               }
             ]
           }
-        },
+        }
+      ]
+    },
+    {
+      "name": "canada | 2 нод | @qw1lsVPN",
+      "country": "Canada",
+      "flag": "🇨🇦",
+      "nodes_count": 2,
+      "nodes": [
         {
-          "name": "🇨🇦 canada #02 | 42.9 Mbps | @qw1lsVPN",
+          "name": "🇨🇦 canada #01 | 68.7 Mbps | @qw1lsVPN",
           "group": "canada | 2 нод | @qw1lsVPN",
           "country": "Canada",
           "country_code": "CA",
           "sni": null,
           "sni_pool": [],
-          "speed_mbps": 42.9,
+          "speed_mbps": 68.7,
           "white_list": false,
-          "uri": "vmess://eyJhZGQiOiAiMjMuMTYyLjIwMC4xOTgiLCAiYWlkIjogIjAiLCAiYWxwbiI6ICIiLCAiZnAiOiAiIiwgImhvc3QiOiAiIiwgImlkIjogImY4YzhkYzNkLTBkMzctNDZiMC04YjM0LWE3MjMyODgyZmNmZSIsICJpbnNlY3VyZSI6ICIwIiwgIm5ldCI6ICJ0Y3AiLCAicGF0aCI6ICIiLCAicGNzIjogIiIsICJwb3J0IjogIjE4MDAwIiwgInBzIjogIvCfh6jwn4emIGNhbmFkYSAjMDIgfCA0Mi45IE1icHMgfCBAcXcxbHNWUE4iLCAic2N5IjogImF1dG8iLCAic25pIjogIiIsICJ0bHMiOiAiIiwgInR5cGUiOiAibm9uZSIsICJ2IjogIjIiLCAidmNuIjogIiJ9",
+          "uri": "vmess://eyJhZGQiOiAiMjMuMTYyLjIwMC4xOTgiLCAiYWlkIjogIjAiLCAiYWxwbiI6ICIiLCAiZnAiOiAiIiwgImhvc3QiOiAiIiwgImlkIjogImY4YzhkYzNkLTBkMzctNDZiMC04YjM0LWE3MjMyODgyZmNmZSIsICJpbnNlY3VyZSI6ICIwIiwgIm5ldCI6ICJ0Y3AiLCAicGF0aCI6ICIiLCAicGNzIjogIiIsICJwb3J0IjogIjE4MDAwIiwgInBzIjogIvCfh6jwn4emIGNhbmFkYSAjMDEgfCA2OC43IE1icHMgfCBAcXcxbHNWUE4iLCAic2N5IjogImF1dG8iLCAic25pIjogIiIsICJ0bHMiOiAiIiwgInR5cGUiOiAibm9uZSIsICJ2IjogIjIiLCAidmNuIjogIiJ9",
           "xray": {
-            "remarks": "🇨🇦 canada #02 | 42.9 Mbps | @qw1lsVPN",
-            "ps": "🇨🇦 canada #02 | 42.9 Mbps | @qw1lsVPN",
+            "remarks": "🇨🇦 canada #01 | 68.7 Mbps | @qw1lsVPN",
+            "ps": "🇨🇦 canada #01 | 68.7 Mbps | @qw1lsVPN",
             "log": {
               "loglevel": "warning"
             },
@@ -677,192 +825,20 @@
               }
             ]
           }
-        }
-      ]
-    },
-    {
-      "name": "netherlands | 2 нод | @qw1lsVPN",
-      "country": "Netherlands",
-      "flag": "🇳🇱",
-      "nodes_count": 2,
-      "nodes": [
-        {
-          "name": "🇳🇱 netherlands #01 | SNI: yandex.ru | 1.8 Mbps | @qw1lsVPN",
-          "group": "netherlands | 2 нод | @qw1lsVPN",
-          "country": "Netherlands",
-          "country_code": "NL",
-          "sni": "yandex.ru",
-          "sni_pool": [
-            "gosuslugi.ru",
-            "yandex.ru",
-            "ozon.ru"
-          ],
-          "speed_mbps": 1.8,
-          "white_list": false,
-          "uri": "vless://04812b68-47ad-48ee-b96d-ab9127679634@147.45.61.144:443/?type=tcp&encryption=none&flow=xtls-rprx-vision&sni=yandex.ru&fp=firefox&security=reality&pbk=tmiOsPsVgiWU7usQWetCpVdEp3ZTWl9tPY-r399JdCs&sid=b725584749527b07#%F0%9F%87%B3%F0%9F%87%B1%20netherlands%20%2301%20%7C%20SNI%3A%20yandex.ru%20%7C%201.8%20Mbps%20%7C%20%40qw1lsVPN",
-          "xray": {
-            "remarks": "🇳🇱 netherlands #01 | SNI: yandex.ru | 1.8 Mbps | @qw1lsVPN",
-            "ps": "🇳🇱 netherlands #01 | SNI: yandex.ru | 1.8 Mbps | @qw1lsVPN",
-            "log": {
-              "loglevel": "warning"
-            },
-            "inbounds": [
-              {
-                "tag": "socks-in",
-                "port": 10808,
-                "listen": "127.0.0.1",
-                "protocol": "socks",
-                "settings": {
-                  "udp": true
-                }
-              },
-              {
-                "tag": "http-in",
-                "port": 10809,
-                "listen": "127.0.0.1",
-                "protocol": "http"
-              }
-            ],
-            "outbounds": [
-              {
-                "tag": "proxy",
-                "protocol": "vless",
-                "settings": {
-                  "vnext": [
-                    {
-                      "address": "147.45.61.144",
-                      "port": 443,
-                      "users": [
-                        {
-                          "id": "04812b68-47ad-48ee-b96d-ab9127679634",
-                          "encryption": "none",
-                          "flow": "xtls-rprx-vision"
-                        }
-                      ]
-                    }
-                  ]
-                },
-                "streamSettings": {
-                  "network": "tcp",
-                  "security": "reality",
-                  "realitySettings": {
-                    "fingerprint": "firefox",
-                    "serverName": "yandex.ru",
-                    "publicKey": "tmiOsPsVgiWU7usQWetCpVdEp3ZTWl9tPY-r399JdCs",
-                    "shortId": "b725584749527b07"
-                  }
-                }
-              },
-              {
-                "tag": "direct",
-                "protocol": "freedom"
-              },
-              {
-                "tag": "block",
-                "protocol": "blackhole"
-              }
-            ]
-          }
         },
         {
-          "name": "🇳🇱 netherlands #02 | SNI: ozon.ru | 1.8 Mbps | @qw1lsVPN",
-          "group": "netherlands | 2 нод | @qw1lsVPN",
-          "country": "Netherlands",
-          "country_code": "NL",
-          "sni": "ozon.ru",
-          "sni_pool": [
-            "gosuslugi.ru",
-            "yandex.ru",
-            "ozon.ru"
-          ],
-          "speed_mbps": 1.8,
-          "white_list": false,
-          "uri": "vless://04812b68-47ad-48ee-b96d-ab9127679634@147.45.61.144:443/?type=tcp&encryption=none&flow=xtls-rprx-vision&sni=ozon.ru&fp=firefox&security=reality&pbk=tmiOsPsVgiWU7usQWetCpVdEp3ZTWl9tPY-r399JdCs&sid=b725584749527b07#%F0%9F%87%B3%F0%9F%87%B1%20netherlands%20%2302%20%7C%20SNI%3A%20ozon.ru%20%7C%201.8%20Mbps%20%7C%20%40qw1lsVPN",
-          "xray": {
-            "remarks": "🇳🇱 netherlands #02 | SNI: ozon.ru | 1.8 Mbps | @qw1lsVPN",
-            "ps": "🇳🇱 netherlands #02 | SNI: ozon.ru | 1.8 Mbps | @qw1lsVPN",
-            "log": {
-              "loglevel": "warning"
-            },
-            "inbounds": [
-              {
-                "tag": "socks-in",
-                "port": 10808,
-                "listen": "127.0.0.1",
-                "protocol": "socks",
-                "settings": {
-                  "udp": true
-                }
-              },
-              {
-                "tag": "http-in",
-                "port": 10809,
-                "listen": "127.0.0.1",
-                "protocol": "http"
-              }
-            ],
-            "outbounds": [
-              {
-                "tag": "proxy",
-                "protocol": "vless",
-                "settings": {
-                  "vnext": [
-                    {
-                      "address": "147.45.61.144",
-                      "port": 443,
-                      "users": [
-                        {
-                          "id": "04812b68-47ad-48ee-b96d-ab9127679634",
-                          "encryption": "none",
-                          "flow": "xtls-rprx-vision"
-                        }
-                      ]
-                    }
-                  ]
-                },
-                "streamSettings": {
-                  "network": "tcp",
-                  "security": "reality",
-                  "realitySettings": {
-                    "fingerprint": "firefox",
-                    "serverName": "ozon.ru",
-                    "publicKey": "tmiOsPsVgiWU7usQWetCpVdEp3ZTWl9tPY-r399JdCs",
-                    "shortId": "b725584749527b07"
-                  }
-                }
-              },
-              {
-                "tag": "direct",
-                "protocol": "freedom"
-              },
-              {
-                "tag": "block",
-                "protocol": "blackhole"
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "singapore | 2 нод | @qw1lsVPN",
-      "country": "Singapore",
-      "flag": "🇸🇬",
-      "nodes_count": 2,
-      "nodes": [
-        {
-          "name": "🇸🇬 singapore #01 | 18.9 Mbps | @qw1lsVPN",
-          "group": "singapore | 2 нод | @qw1lsVPN",
-          "country": "Singapore",
-          "country_code": "SG",
+          "name": "🇨🇦 canada #02 | 40.3 Mbps | @qw1lsVPN",
+          "group": "canada | 2 нод | @qw1lsVPN",
+          "country": "Canada",
+          "country_code": "CA",
           "sni": null,
           "sni_pool": [],
-          "speed_mbps": 18.9,
+          "speed_mbps": 40.3,
           "white_list": false,
-          "uri": "vmess://eyJ2IjogIjIiLCAicHMiOiAi8J+HuPCfh6wgc2luZ2Fwb3JlICMwMSB8IDE4LjkgTWJwcyB8IEBxdzFsc1ZQTiIsICJhZGQiOiAiMTQ5Ljg4LjIzLjIwNyIsICJwb3J0IjogIjE4MDAwIiwgImlkIjogImY4YzhkYzNkLTBkMzctNDZiMC04YjM0LWE3MjMyODgyZmNmZSIsICJhaWQiOiAiMCIsICJzY3kiOiAiYXV0byIsICJuZXQiOiAidGNwIiwgInR5cGUiOiAibm9uZSIsICJob3N0IjogIi8/VGVsZWdyYW0tLS1QTEFOQl9ORVQtLS1QTEFOQl9ORVQtLS1QTEFOQl9ORVQtLS1QTEFOQl9ORVQiLCAicGF0aCI6ICIiLCAidGxzIjogIm5vbmUiLCAic25pIjogIiIsICJhbHBuIjogIiIsICJmcCI6ICIiLCAiaW5zZWN1cmUiOiAiIiwgInBjcyI6ICIiLCAidmNuIjogIiIsICJlY2giOiAiIiwgInBxdiI6ICIifQ==",
+          "uri": "vmess://eyJhZGQiOiAiMTM0LjE5NS4xOTYuMjExIiwgImFpZCI6ICIwIiwgImFscG4iOiAiIiwgImNwIjogIiIsICJjcyI6ICIiLCAiZGlhbE1vZGUiOiAiIiwgImVzciI6ICIiLCAiZnAiOiAiIiwgImhvc3QiOiAibGVhcm4uaGVhbHRoY2FyZWpvYnNodWJlbmhhbmNlbWVkaWNhbHByb2Zlc3Npb25hbHNraWxsc3RvZGF5LmNvbSIsICJpZCI6ICJmOGM4ZGMzZC0wZDM3LTQ2YjAtOGIzNC1hNzIzMjg4MmZjZmUiLCAiaW5zZWN1cmUiOiAiMCIsICJuZXQiOiAidGNwIiwgInBhdGgiOiAiLyIsICJwY3MiOiAiIiwgInBvcnQiOiAiMTgwMDAiLCAicHMiOiAi8J+HqPCfh6YgY2FuYWRhICMwMiB8IDQwLjMgTWJwcyB8IEBxdzFsc1ZQTiIsICJzY3kiOiAiYXV0byIsICJzbmkiOiAibGVhcm4uaGVhbHRoY2FyZWpvYnNodWJlbmhhbmNlbWVkaWNhbHByb2Zlc3Npb25hbHNraWxsc3RvZGF5LmNvbSIsICJ0bHMiOiAiIiwgInR1dCI6ICIiLCAidHlwZSI6ICJub25lIiwgInYiOiAiMiIsICJ2Y24iOiAiIn0=",
           "xray": {
-            "remarks": "🇸🇬 singapore #01 | 18.9 Mbps | @qw1lsVPN",
-            "ps": "🇸🇬 singapore #01 | 18.9 Mbps | @qw1lsVPN",
+            "remarks": "🇨🇦 canada #02 | 40.3 Mbps | @qw1lsVPN",
+            "ps": "🇨🇦 canada #02 | 40.3 Mbps | @qw1lsVPN",
             "log": {
               "loglevel": "warning"
             },
@@ -890,7 +866,7 @@
                 "settings": {
                   "vnext": [
                     {
-                      "address": "149.88.23.207",
+                      "address": "134.195.196.211",
                       "port": 18000,
                       "users": [
                         {
@@ -917,20 +893,28 @@
               }
             ]
           }
-        },
+        }
+      ]
+    },
+    {
+      "name": "singapore | 2 нод | @qw1lsVPN",
+      "country": "Singapore",
+      "flag": "🇸🇬",
+      "nodes_count": 2,
+      "nodes": [
         {
-          "name": "🇸🇬 singapore #02 | 18.3 Mbps | @qw1lsVPN",
+          "name": "🇸🇬 singapore #01 | 23.7 Mbps | @qw1lsVPN",
           "group": "singapore | 2 нод | @qw1lsVPN",
           "country": "Singapore",
           "country_code": "SG",
           "sni": null,
           "sni_pool": [],
-          "speed_mbps": 18.3,
+          "speed_mbps": 23.7,
           "white_list": false,
-          "uri": "vmess://eyJ2IjogbnVsbCwgInBzIjogIvCfh7jwn4esIHNpbmdhcG9yZSAjMDIgfCAxOC4zIE1icHMgfCBAcXcxbHNWUE4iLCAiYWRkIjogIjE0OS44OC4yMy4yMDIiLCAicG9ydCI6IDE4MDAwLCAiaWQiOiAiZjhjOGRjM2QtMGQzNy00NmIwLThiMzQtYTcyMzI4ODJmY2ZlIiwgImFpZCI6ICIwIiwgInNjeSI6IG51bGwsICJuZXQiOiAidGNwIiwgInR5cGUiOiBudWxsLCAiaG9zdCI6ICIiLCAiYWxwbiI6IG51bGwsICJwYXRoIjogIi8iLCAidGxzIjogIiIsICJzbmkiOiBudWxsLCAiZnAiOiBudWxsfQ==",
+          "uri": "vmess://eyJ2IjogbnVsbCwgInBzIjogIvCfh7jwn4esIHNpbmdhcG9yZSAjMDEgfCAyMy43IE1icHMgfCBAcXcxbHNWUE4iLCAiYWRkIjogIjE0OS44OC4yMy4yMDIiLCAicG9ydCI6IDE4MDAwLCAiaWQiOiAiZjhjOGRjM2QtMGQzNy00NmIwLThiMzQtYTcyMzI4ODJmY2ZlIiwgImFpZCI6ICIwIiwgInNjeSI6IG51bGwsICJuZXQiOiAidGNwIiwgInR5cGUiOiBudWxsLCAiaG9zdCI6ICIiLCAiYWxwbiI6IG51bGwsICJwYXRoIjogIi8iLCAidGxzIjogIiIsICJzbmkiOiBudWxsLCAiZnAiOiBudWxsfQ==",
           "xray": {
-            "remarks": "🇸🇬 singapore #02 | 18.3 Mbps | @qw1lsVPN",
-            "ps": "🇸🇬 singapore #02 | 18.3 Mbps | @qw1lsVPN",
+            "remarks": "🇸🇬 singapore #01 | 23.7 Mbps | @qw1lsVPN",
+            "ps": "🇸🇬 singapore #01 | 23.7 Mbps | @qw1lsVPN",
             "log": {
               "loglevel": "warning"
             },
@@ -985,32 +969,20 @@
               }
             ]
           }
-        }
-      ]
-    },
-    {
-      "name": "finland | 1 нод | @qw1lsVPN",
-      "country": "Finland",
-      "flag": "🇫🇮",
-      "nodes_count": 1,
-      "nodes": [
+        },
         {
-          "name": "🇫🇮 finland #01 | SNI: ozon.ru | 7.6 Mbps | @qw1lsVPN",
-          "group": "finland | 1 нод | @qw1lsVPN",
-          "country": "Finland",
-          "country_code": "FI",
-          "sni": "ozon.ru",
-          "sni_pool": [
-            "gosuslugi.ru",
-            "yandex.ru",
-            "ozon.ru"
-          ],
-          "speed_mbps": 7.6,
+          "name": "🇸🇬 singapore #02 | 23.6 Mbps | @qw1lsVPN",
+          "group": "singapore | 2 нод | @qw1lsVPN",
+          "country": "Singapore",
+          "country_code": "SG",
+          "sni": null,
+          "sni_pool": [],
+          "speed_mbps": 23.6,
           "white_list": false,
-          "uri": "vless://7f99eb58-5983-00aa-9c02-d8cea49f7074@13.143.137.100:443?encryption=none&type=xhttp&security=reality&sni=ozon.ru&pbk=0omtLHQHyKnV7w05maiOqvL5PvxdCQKw_zDqqgR28X8&sid=8d0ff3d6ec629371&fp=chrome&path=%2Faqkk8j6ayx76aw67mb&host=13.143.137.100#%F0%9F%87%AB%F0%9F%87%AE%20finland%20%2301%20%7C%20SNI%3A%20ozon.ru%20%7C%207.6%20Mbps%20%7C%20%40qw1lsVPN",
+          "uri": "vmess://eyJ2IjogIjIiLCAicHMiOiAi8J+HuPCfh6wgc2luZ2Fwb3JlICMwMiB8IDIzLjYgTWJwcyB8IEBxdzFsc1ZQTiIsICJhZGQiOiAiMTQ5Ljg4LjIzLjIwNyIsICJwb3J0IjogIjE4MDAwIiwgImlkIjogImY4YzhkYzNkLTBkMzctNDZiMC04YjM0LWE3MjMyODgyZmNmZSIsICJhaWQiOiAiMCIsICJzY3kiOiAiYXV0byIsICJuZXQiOiAidGNwIiwgInR5cGUiOiAibm9uZSIsICJob3N0IjogIi8/VGVsZWdyYW0tLS1QTEFOQl9ORVQtLS1QTEFOQl9ORVQtLS1QTEFOQl9ORVQtLS1QTEFOQl9ORVQiLCAicGF0aCI6ICIiLCAidGxzIjogIm5vbmUiLCAic25pIjogIiIsICJhbHBuIjogIiIsICJmcCI6ICIiLCAiaW5zZWN1cmUiOiAiIiwgInBjcyI6ICIiLCAidmNuIjogIiIsICJlY2giOiAiIiwgInBxdiI6ICIifQ==",
           "xray": {
-            "remarks": "🇫🇮 finland #01 | SNI: ozon.ru | 7.6 Mbps | @qw1lsVPN",
-            "ps": "🇫🇮 finland #01 | SNI: ozon.ru | 7.6 Mbps | @qw1lsVPN",
+            "remarks": "🇸🇬 singapore #02 | 23.6 Mbps | @qw1lsVPN",
+            "ps": "🇸🇬 singapore #02 | 23.6 Mbps | @qw1lsVPN",
             "log": {
               "loglevel": "warning"
             },
@@ -1034,33 +1006,106 @@
             "outbounds": [
               {
                 "tag": "proxy",
-                "protocol": "vless",
+                "protocol": "vmess",
                 "settings": {
                   "vnext": [
                     {
-                      "address": "13.143.137.100",
-                      "port": 443,
+                      "address": "149.88.23.207",
+                      "port": 18000,
                       "users": [
                         {
-                          "id": "7f99eb58-5983-00aa-9c02-d8cea49f7074",
-                          "encryption": "none"
+                          "id": "f8c8dc3d-0d37-46b0-8b34-a7232882fcfe",
+                          "alterId": 0,
+                          "security": "auto"
                         }
                       ]
                     }
                   ]
                 },
                 "streamSettings": {
-                  "network": "xhttp",
-                  "security": "reality",
-                  "realitySettings": {
-                    "fingerprint": "chrome",
-                    "serverName": "ozon.ru",
-                    "publicKey": "0omtLHQHyKnV7w05maiOqvL5PvxdCQKw_zDqqgR28X8",
-                    "shortId": "8d0ff3d6ec629371"
-                  },
-                  "xhttpSettings": {
-                    "path": "/aqkk8j6ayx76aw67mb",
-                    "host": "13.143.137.100"
+                  "network": "tcp",
+                  "security": "none"
+                }
+              },
+              {
+                "tag": "direct",
+                "protocol": "freedom"
+              },
+              {
+                "tag": "block",
+                "protocol": "blackhole"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "hong kong | 1 нод | @qw1lsVPN",
+      "country": "Hong Kong",
+      "flag": "🇭🇰",
+      "nodes_count": 1,
+      "nodes": [
+        {
+          "name": "🇭🇰 hong kong #01 | 76.3 Mbps | @qw1lsVPN",
+          "group": "hong kong | 1 нод | @qw1lsVPN",
+          "country": "Hong Kong",
+          "country_code": "HK",
+          "sni": null,
+          "sni_pool": [],
+          "speed_mbps": 76.3,
+          "white_list": false,
+          "uri": "vmess://eyJ2IjogMiwgInBzIjogIvCfh63wn4ewIGhvbmcga29uZyAjMDEgfCA3Ni4zIE1icHMgfCBAcXcxbHNWUE4iLCAiYWRkIjogIjE1Ni4yNDUuMjMyLjIzOSIsICJwb3J0IjogMzUwNDMsICJpZCI6ICJiMTVlNDgxZC0xN2U0LTQxYTgtODRjMi0yM2Q0ZjA1MTRkOWEiLCAiYWlkIjogMCwgInNjeSI6ICJhdXRvIiwgIm5ldCI6ICJ3cyIsICJ0eXBlIjogbnVsbCwgImhvc3QiOiAiMTU2LjI0NS4yMzIuMjM5IiwgInBhdGgiOiAiLyIsICJ0bHMiOiBmYWxzZSwgInNuaSI6ICIifQ==",
+          "xray": {
+            "remarks": "🇭🇰 hong kong #01 | 76.3 Mbps | @qw1lsVPN",
+            "ps": "🇭🇰 hong kong #01 | 76.3 Mbps | @qw1lsVPN",
+            "log": {
+              "loglevel": "warning"
+            },
+            "inbounds": [
+              {
+                "tag": "socks-in",
+                "port": 10808,
+                "listen": "127.0.0.1",
+                "protocol": "socks",
+                "settings": {
+                  "udp": true
+                }
+              },
+              {
+                "tag": "http-in",
+                "port": 10809,
+                "listen": "127.0.0.1",
+                "protocol": "http"
+              }
+            ],
+            "outbounds": [
+              {
+                "tag": "proxy",
+                "protocol": "vmess",
+                "settings": {
+                  "vnext": [
+                    {
+                      "address": "156.245.232.239",
+                      "port": 35043,
+                      "users": [
+                        {
+                          "id": "b15e481d-17e4-41a8-84c2-23d4f0514d9a",
+                          "alterId": 0,
+                          "security": "auto"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "streamSettings": {
+                  "network": "ws",
+                  "security": "none",
+                  "wsSettings": {
+                    "path": "/",
+                    "headers": {
+                      "Host": "156.245.232.239"
+                    }
                   }
                 }
               },
@@ -1080,18 +1125,18 @@
   ],
   "profiles": [
     {
-      "name": "🇩🇪 germany #01 | 43.5 Mbps | @qw1lsVPN",
-      "group": "germany | 4 нод | @qw1lsVPN",
+      "name": "🇩🇪 germany #01 | 28.1 Mbps | @qw1lsVPN",
+      "group": "germany | 5 нод | @qw1lsVPN",
       "country": "Germany",
       "country_code": "DE",
       "sni": null,
       "sni_pool": [],
-      "speed_mbps": 43.5,
+      "speed_mbps": 28.1,
       "white_list": false,
-      "uri": "vmess://eyJhZGQiOiAiOTEuMTA3LjE2OS4yMjQiLCAiaG9zdCI6ICJnb29nbGUud2hhdHNhcHAuc25hcHAudG9yb2IuYmFzYWxhbS5kbnMtbG9vay5zcGFjZS4iLCAiaWQiOiAiMDE0ZjhiZjYtOTIyMS00Zjk5LTgzOGYtNGMxNmNhOTAzMzRmIiwgIm5ldCI6ICJodHRwdXBncmFkZSIsICJwYXRoIjogIi8iLCAicG9ydCI6IDgwLCAicHMiOiAi8J+HqfCfh6ogZ2VybWFueSAjMDEgfCA0My41IE1icHMgfCBAcXcxbHNWUE4iLCAic2N5IjogImF1dG8iLCAidGxzIjogIm5vbmUiLCAidiI6ICIyIn0=",
+      "uri": "vmess://eyJhZGQiOiAiOTEuMTA3LjE2OS4yMjQiLCAiaG9zdCI6ICJnb29nbGUud2hhdHNhcHAuc25hcHAudG9yb2IuYmFzYWxhbS5kbnMtbG9vay5zcGFjZS4iLCAiaWQiOiAiMDE0ZjhiZjYtOTIyMS00Zjk5LTgzOGYtNGMxNmNhOTAzMzRmIiwgIm5ldCI6ICJodHRwdXBncmFkZSIsICJwYXRoIjogIi8iLCAicG9ydCI6IDgwLCAicHMiOiAi8J+HqfCfh6ogZ2VybWFueSAjMDEgfCAyOC4xIE1icHMgfCBAcXcxbHNWUE4iLCAic2N5IjogImF1dG8iLCAidGxzIjogIm5vbmUiLCAidiI6ICIyIn0=",
       "xray": {
-        "remarks": "🇩🇪 germany #01 | 43.5 Mbps | @qw1lsVPN",
-        "ps": "🇩🇪 germany #01 | 43.5 Mbps | @qw1lsVPN",
+        "remarks": "🇩🇪 germany #01 | 28.1 Mbps | @qw1lsVPN",
+        "ps": "🇩🇪 germany #01 | 28.1 Mbps | @qw1lsVPN",
         "log": {
           "loglevel": "warning"
         },
@@ -1152,86 +1197,8 @@
       }
     },
     {
-      "name": "🇩🇪 germany #02 | SNI: ozon.ru | 31.3 Mbps | @qw1lsVPN",
-      "group": "germany | 4 нод | @qw1lsVPN",
-      "country": "Germany",
-      "country_code": "DE",
-      "sni": "ozon.ru",
-      "sni_pool": [
-        "gosuslugi.ru",
-        "yandex.ru",
-        "ozon.ru"
-      ],
-      "speed_mbps": 31.3,
-      "white_list": false,
-      "uri": "vless://fbcfc513-04da-40dc-ae87-c48466dd1d35@46.149.68.20:8457?encryption=none&flow=xtls-rprx-vision&pbk=Z4c6jB-9KBN0U1mcLgP_bg5PuAG_wHF7Mw8dnZScSxA&security=reality&sid=802d309a6102f126&sni=ozon.ru&type=tcp&fp=safari#%F0%9F%87%A9%F0%9F%87%AA%20germany%20%2302%20%7C%20SNI%3A%20ozon.ru%20%7C%2031.3%20Mbps%20%7C%20%40qw1lsVPN",
-      "xray": {
-        "remarks": "🇩🇪 germany #02 | SNI: ozon.ru | 31.3 Mbps | @qw1lsVPN",
-        "ps": "🇩🇪 germany #02 | SNI: ozon.ru | 31.3 Mbps | @qw1lsVPN",
-        "log": {
-          "loglevel": "warning"
-        },
-        "inbounds": [
-          {
-            "tag": "socks-in",
-            "port": 10808,
-            "listen": "127.0.0.1",
-            "protocol": "socks",
-            "settings": {
-              "udp": true
-            }
-          },
-          {
-            "tag": "http-in",
-            "port": 10809,
-            "listen": "127.0.0.1",
-            "protocol": "http"
-          }
-        ],
-        "outbounds": [
-          {
-            "tag": "proxy",
-            "protocol": "vless",
-            "settings": {
-              "vnext": [
-                {
-                  "address": "46.149.68.20",
-                  "port": 8457,
-                  "users": [
-                    {
-                      "id": "fbcfc513-04da-40dc-ae87-c48466dd1d35",
-                      "encryption": "none",
-                      "flow": "xtls-rprx-vision"
-                    }
-                  ]
-                }
-              ]
-            },
-            "streamSettings": {
-              "network": "tcp",
-              "security": "reality",
-              "realitySettings": {
-                "fingerprint": "safari",
-                "serverName": "ozon.ru",
-                "publicKey": "Z4c6jB-9KBN0U1mcLgP_bg5PuAG_wHF7Mw8dnZScSxA",
-                "shortId": "802d309a6102f126"
-              }
-            }
-          },
-          {
-            "tag": "direct",
-            "protocol": "freedom"
-          },
-          {
-            "tag": "block",
-            "protocol": "blackhole"
-          }
-        ]
-      }
-    },
-    {
-      "name": "🇩🇪 germany #03 | SNI: gosuslugi.ru | 4.9 Mbps | @qw1lsVPN",
-      "group": "germany | 4 нод | @qw1lsVPN",
+      "name": "🇩🇪 germany #02 | SNI: gosuslugi.ru | 5.8 Mbps | @qw1lsVPN",
+      "group": "germany | 5 нод | @qw1lsVPN",
       "country": "Germany",
       "country_code": "DE",
       "sni": "gosuslugi.ru",
@@ -1240,12 +1207,12 @@
         "yandex.ru",
         "ozon.ru"
       ],
-      "speed_mbps": 4.9,
+      "speed_mbps": 5.8,
       "white_list": false,
-      "uri": "vless://fbcfc513-04da-40dc-ae87-c48466dd1d35@178.104.236.189:8455?flow=xtls-rprx-vision&fp=firefox&pbk=Z4c6jB-9KBN0U1mcLgP_bg5PuAG_wHF7Mw8dnZScSxA&security=reality&sid=802d309a6102f126&sni=gosuslugi.ru&type=tcp#%F0%9F%87%A9%F0%9F%87%AA%20germany%20%2303%20%7C%20SNI%3A%20gosuslugi.ru%20%7C%204.9%20Mbps%20%7C%20%40qw1lsVPN",
+      "uri": "vless://fbcfc513-04da-40dc-ae87-c48466dd1d35@178.104.236.189:8455?flow=xtls-rprx-vision&fp=firefox&pbk=Z4c6jB-9KBN0U1mcLgP_bg5PuAG_wHF7Mw8dnZScSxA&security=reality&sid=802d309a6102f126&sni=gosuslugi.ru&type=tcp#%F0%9F%87%A9%F0%9F%87%AA%20germany%20%2302%20%7C%20SNI%3A%20gosuslugi.ru%20%7C%205.8%20Mbps%20%7C%20%40qw1lsVPN",
       "xray": {
-        "remarks": "🇩🇪 germany #03 | SNI: gosuslugi.ru | 4.9 Mbps | @qw1lsVPN",
-        "ps": "🇩🇪 germany #03 | SNI: gosuslugi.ru | 4.9 Mbps | @qw1lsVPN",
+        "remarks": "🇩🇪 germany #02 | SNI: gosuslugi.ru | 5.8 Mbps | @qw1lsVPN",
+        "ps": "🇩🇪 germany #02 | SNI: gosuslugi.ru | 5.8 Mbps | @qw1lsVPN",
         "log": {
           "loglevel": "warning"
         },
@@ -1308,8 +1275,8 @@
       }
     },
     {
-      "name": "🇩🇪 germany #04 | SNI: ozon.ru | 4.9 Mbps | @qw1lsVPN",
-      "group": "germany | 4 нод | @qw1lsVPN",
+      "name": "🇩🇪 germany #03 | SNI: ozon.ru | 5.8 Mbps | @qw1lsVPN",
+      "group": "germany | 5 нод | @qw1lsVPN",
       "country": "Germany",
       "country_code": "DE",
       "sni": "ozon.ru",
@@ -1318,12 +1285,12 @@
         "yandex.ru",
         "ozon.ru"
       ],
-      "speed_mbps": 4.9,
+      "speed_mbps": 5.8,
       "white_list": false,
-      "uri": "vless://fbcfc513-04da-40dc-ae87-c48466dd1d35@178.104.236.189:8455?flow=xtls-rprx-vision&fp=firefox&pbk=Z4c6jB-9KBN0U1mcLgP_bg5PuAG_wHF7Mw8dnZScSxA&security=reality&sid=802d309a6102f126&sni=ozon.ru&type=tcp#%F0%9F%87%A9%F0%9F%87%AA%20germany%20%2304%20%7C%20SNI%3A%20ozon.ru%20%7C%204.9%20Mbps%20%7C%20%40qw1lsVPN",
+      "uri": "vless://fbcfc513-04da-40dc-ae87-c48466dd1d35@178.104.236.189:8455?flow=xtls-rprx-vision&fp=firefox&pbk=Z4c6jB-9KBN0U1mcLgP_bg5PuAG_wHF7Mw8dnZScSxA&security=reality&sid=802d309a6102f126&sni=ozon.ru&type=tcp#%F0%9F%87%A9%F0%9F%87%AA%20germany%20%2303%20%7C%20SNI%3A%20ozon.ru%20%7C%205.8%20Mbps%20%7C%20%40qw1lsVPN",
       "xray": {
-        "remarks": "🇩🇪 germany #04 | SNI: ozon.ru | 4.9 Mbps | @qw1lsVPN",
-        "ps": "🇩🇪 germany #04 | SNI: ozon.ru | 4.9 Mbps | @qw1lsVPN",
+        "remarks": "🇩🇪 germany #03 | SNI: ozon.ru | 5.8 Mbps | @qw1lsVPN",
+        "ps": "🇩🇪 germany #03 | SNI: ozon.ru | 5.8 Mbps | @qw1lsVPN",
         "log": {
           "loglevel": "warning"
         },
@@ -1386,18 +1353,96 @@
       }
     },
     {
-      "name": "🇺🇸 united states #01 | 130.5 Mbps | @qw1lsVPN",
-      "group": "united states | 3 нод | @qw1lsVPN",
-      "country": "United States",
-      "country_code": "US",
+      "name": "🇩🇪 germany #04 | SNI: gosuslugi.ru | 2.9 Mbps | @qw1lsVPN",
+      "group": "germany | 5 нод | @qw1lsVPN",
+      "country": "Germany",
+      "country_code": "DE",
+      "sni": "gosuslugi.ru",
+      "sni_pool": [
+        "gosuslugi.ru",
+        "yandex.ru",
+        "ozon.ru"
+      ],
+      "speed_mbps": 2.9,
+      "white_list": false,
+      "uri": "vless://fbcfc513-04da-40dc-ae87-c48466dd1d35@46.149.68.20:8457?encryption=none&flow=xtls-rprx-vision&pbk=Z4c6jB-9KBN0U1mcLgP_bg5PuAG_wHF7Mw8dnZScSxA&security=reality&sid=802d309a6102f126&sni=gosuslugi.ru&type=tcp&fp=safari#%F0%9F%87%A9%F0%9F%87%AA%20germany%20%2304%20%7C%20SNI%3A%20gosuslugi.ru%20%7C%202.9%20Mbps%20%7C%20%40qw1lsVPN",
+      "xray": {
+        "remarks": "🇩🇪 germany #04 | SNI: gosuslugi.ru | 2.9 Mbps | @qw1lsVPN",
+        "ps": "🇩🇪 germany #04 | SNI: gosuslugi.ru | 2.9 Mbps | @qw1lsVPN",
+        "log": {
+          "loglevel": "warning"
+        },
+        "inbounds": [
+          {
+            "tag": "socks-in",
+            "port": 10808,
+            "listen": "127.0.0.1",
+            "protocol": "socks",
+            "settings": {
+              "udp": true
+            }
+          },
+          {
+            "tag": "http-in",
+            "port": 10809,
+            "listen": "127.0.0.1",
+            "protocol": "http"
+          }
+        ],
+        "outbounds": [
+          {
+            "tag": "proxy",
+            "protocol": "vless",
+            "settings": {
+              "vnext": [
+                {
+                  "address": "46.149.68.20",
+                  "port": 8457,
+                  "users": [
+                    {
+                      "id": "fbcfc513-04da-40dc-ae87-c48466dd1d35",
+                      "encryption": "none",
+                      "flow": "xtls-rprx-vision"
+                    }
+                  ]
+                }
+              ]
+            },
+            "streamSettings": {
+              "network": "tcp",
+              "security": "reality",
+              "realitySettings": {
+                "fingerprint": "safari",
+                "serverName": "gosuslugi.ru",
+                "publicKey": "Z4c6jB-9KBN0U1mcLgP_bg5PuAG_wHF7Mw8dnZScSxA",
+                "shortId": "802d309a6102f126"
+              }
+            }
+          },
+          {
+            "tag": "direct",
+            "protocol": "freedom"
+          },
+          {
+            "tag": "block",
+            "protocol": "blackhole"
+          }
+        ]
+      }
+    },
+    {
+      "name": "🇩🇪 germany #05 | 1.6 Mbps | @qw1lsVPN",
+      "group": "germany | 5 нод | @qw1lsVPN",
+      "country": "Germany",
+      "country_code": "DE",
       "sni": null,
       "sni_pool": [],
-      "speed_mbps": 130.5,
+      "speed_mbps": 1.6,
       "white_list": false,
-      "uri": "vmess://eyJ2IjogIjIiLCAicHMiOiAi8J+HuvCfh7ggdW5pdGVkIHN0YXRlcyAjMDEgfCAxMzAuNSBNYnBzIHwgQHF3MWxzVlBOIiwgImFkZCI6ICI2Ny4yMjAuODUuNDYiLCAicG9ydCI6ICIxODAwMCIsICJpZCI6ICJmOGM4ZGMzZC0wZDM3LTQ2YjAtOGIzNC1hNzIzMjg4MmZjZmUiLCAiYWlkIjogIjAiLCAic2N5IjogImFlcy0xMjgtZ2NtIiwgIm5ldCI6ICJ0Y3AiLCAidHlwZSI6ICIiLCAidGxzIjogIiJ9",
+      "uri": "vmess://eyJhZGQiOiAidmxlc3NlLmZzb253b24udGVjaCIsICJhaWQiOiAiMCIsICJhbHBuIjogIiIsICJiYXRjaCI6ICIiLCAiZWNoQ29uZmlnTGlzdCI6ICIiLCAiZWNoU2VydmVyS2V5cyI6ICIiLCAiZmFrZWhvc3RfZG9tYWluIjogIiIsICJmcCI6ICIiLCAiaG9zdCI6ICJ2bGVzc2UuZnNvbndvbi50ZWNoIiwgImlkIjogIjExMDBiNjMyLWQ4MmYtNDQyNy1hZTZiLTYwOGNiZWI0OGQ0NiIsICJpbnRlcnZhbCI6ICIiLCAibGVuZ3RoIjogIiIsICJtdXgiOiAiIiwgIm11eENvbmN1cnJlbmN5IjogIiIsICJuZXQiOiAid3MiLCAicGFja2V0cyI6ICIiLCAicGF0aCI6ICIvdm1lc3MiLCAicG9ydCI6ICI4MDgwIiwgInBzIjogIvCfh6nwn4eqIGdlcm1hbnkgIzA1IHwgMS42IE1icHMgfCBAcXcxbHNWUE4iLCAic2N5IjogImF1dG8iLCAic25pIjogIiIsICJ0bHMiOiAiIiwgInR5cGUiOiAiIiwgInYiOiAiMiIsICJ4aHR0cF9leHRyYSI6ICIifQ==",
       "xray": {
-        "remarks": "🇺🇸 united states #01 | 130.5 Mbps | @qw1lsVPN",
-        "ps": "🇺🇸 united states #01 | 130.5 Mbps | @qw1lsVPN",
+        "remarks": "🇩🇪 germany #05 | 1.6 Mbps | @qw1lsVPN",
+        "ps": "🇩🇪 germany #05 | 1.6 Mbps | @qw1lsVPN",
         "log": {
           "loglevel": "warning"
         },
@@ -1425,7 +1470,155 @@
             "settings": {
               "vnext": [
                 {
-                  "address": "67.220.85.46",
+                  "address": "vlesse.fsonwon.tech",
+                  "port": 8080,
+                  "users": [
+                    {
+                      "id": "1100b632-d82f-4427-ae6b-608cbeb48d46",
+                      "alterId": 0,
+                      "security": "auto"
+                    }
+                  ]
+                }
+              ]
+            },
+            "streamSettings": {
+              "network": "ws",
+              "security": "none",
+              "wsSettings": {
+                "path": "/vmess",
+                "headers": {
+                  "Host": "vlesse.fsonwon.tech"
+                }
+              }
+            }
+          },
+          {
+            "tag": "direct",
+            "protocol": "freedom"
+          },
+          {
+            "tag": "block",
+            "protocol": "blackhole"
+          }
+        ]
+      }
+    },
+    {
+      "name": "🇺🇸 united states #01 | 114.7 Mbps | @qw1lsVPN",
+      "group": "united states | 5 нод | @qw1lsVPN",
+      "country": "United States",
+      "country_code": "US",
+      "sni": null,
+      "sni_pool": [],
+      "speed_mbps": 114.7,
+      "white_list": false,
+      "uri": "vmess://eyJhZGQiOiAiMTI5LjE0Ni43Ny4yNDgiLCAiYWlkIjogMCwgImlkIjogImY4MzZjNzM2LTg3ZmMtNGZkZS1hYWJjLTAwODU3ZWNkZmYzZSIsICJuZXQiOiAid3MiLCAicGF0aCI6ICIvY2N0djEzLm0zdTgiLCAicG9ydCI6IDM5NDk1LCAicHMiOiAi8J+HuvCfh7ggdW5pdGVkIHN0YXRlcyAjMDEgfCAxMTQuNyBNYnBzIHwgQHF3MWxzVlBOIiwgInNjeSI6ICJhdXRvIiwgInNraXAtY2VydC12ZXJpZnkiOiB0cnVlLCAidGxzIjogIiIsICJ0eXBlIjogIm5vbmUiLCAidiI6ICIyIn0=",
+      "xray": {
+        "remarks": "🇺🇸 united states #01 | 114.7 Mbps | @qw1lsVPN",
+        "ps": "🇺🇸 united states #01 | 114.7 Mbps | @qw1lsVPN",
+        "log": {
+          "loglevel": "warning"
+        },
+        "inbounds": [
+          {
+            "tag": "socks-in",
+            "port": 10808,
+            "listen": "127.0.0.1",
+            "protocol": "socks",
+            "settings": {
+              "udp": true
+            }
+          },
+          {
+            "tag": "http-in",
+            "port": 10809,
+            "listen": "127.0.0.1",
+            "protocol": "http"
+          }
+        ],
+        "outbounds": [
+          {
+            "tag": "proxy",
+            "protocol": "vmess",
+            "settings": {
+              "vnext": [
+                {
+                  "address": "129.146.77.248",
+                  "port": 39495,
+                  "users": [
+                    {
+                      "id": "f836c736-87fc-4fde-aabc-00857ecdff3e",
+                      "alterId": 0,
+                      "security": "auto"
+                    }
+                  ]
+                }
+              ]
+            },
+            "streamSettings": {
+              "network": "ws",
+              "security": "none",
+              "wsSettings": {
+                "path": "/cctv13.m3u8",
+                "headers": {
+                  "Host": "129.146.77.248"
+                }
+              }
+            }
+          },
+          {
+            "tag": "direct",
+            "protocol": "freedom"
+          },
+          {
+            "tag": "block",
+            "protocol": "blackhole"
+          }
+        ]
+      }
+    },
+    {
+      "name": "🇺🇸 united states #02 | 78.4 Mbps | @qw1lsVPN",
+      "group": "united states | 5 нод | @qw1lsVPN",
+      "country": "United States",
+      "country_code": "US",
+      "sni": null,
+      "sni_pool": [],
+      "speed_mbps": 78.4,
+      "white_list": false,
+      "uri": "vmess://eyJhZGQiOiAiMzguMTEwLjEuMjQ2IiwgImFpZCI6ICIwIiwgImFscG4iOiAiIiwgImJhdGNoIjogIiIsICJlY2hDb25maWdMaXN0IjogIiIsICJlY2hTZXJ2ZXJLZXlzIjogIiIsICJmYWtlaG9zdF9kb21haW4iOiAiIiwgImZwIjogIiIsICJob3N0IjogIiIsICJpZCI6ICJmOGM4ZGMzZC0wZDM3LTQ2YjAtOGIzNC1hNzIzMjg4MmZjZmUiLCAiaW50ZXJ2YWwiOiAiIiwgImxlbmd0aCI6ICIiLCAibXV4IjogIiIsICJtdXhDb25jdXJyZW5jeSI6ICIiLCAibmV0IjogInRjcCIsICJwYWNrZXRzIjogIiIsICJwYXRoIjogIiIsICJwb3J0IjogIjE4MDAwIiwgInBzIjogIvCfh7rwn4e4IHVuaXRlZCBzdGF0ZXMgIzAyIHwgNzguNCBNYnBzIHwgQHF3MWxzVlBOIiwgInNjeSI6ICJub25lIiwgInNuaSI6ICIiLCAidGxzIjogIiIsICJ0eXBlIjogIm5vbmUiLCAidiI6ICIyIiwgInhodHRwX2V4dHJhIjogIiJ9",
+      "xray": {
+        "remarks": "🇺🇸 united states #02 | 78.4 Mbps | @qw1lsVPN",
+        "ps": "🇺🇸 united states #02 | 78.4 Mbps | @qw1lsVPN",
+        "log": {
+          "loglevel": "warning"
+        },
+        "inbounds": [
+          {
+            "tag": "socks-in",
+            "port": 10808,
+            "listen": "127.0.0.1",
+            "protocol": "socks",
+            "settings": {
+              "udp": true
+            }
+          },
+          {
+            "tag": "http-in",
+            "port": 10809,
+            "listen": "127.0.0.1",
+            "protocol": "http"
+          }
+        ],
+        "outbounds": [
+          {
+            "tag": "proxy",
+            "protocol": "vmess",
+            "settings": {
+              "vnext": [
+                {
+                  "address": "38.110.1.246",
                   "port": 18000,
                   "users": [
                     {
@@ -1454,18 +1647,18 @@
       }
     },
     {
-      "name": "🇺🇸 united states #02 | 56.0 Mbps | @qw1lsVPN",
-      "group": "united states | 3 нод | @qw1lsVPN",
+      "name": "🇺🇸 united states #03 | 55.1 Mbps | @qw1lsVPN",
+      "group": "united states | 5 нод | @qw1lsVPN",
       "country": "United States",
       "country_code": "US",
       "sni": null,
       "sni_pool": [],
-      "speed_mbps": 56.0,
+      "speed_mbps": 55.1,
       "white_list": true,
-      "uri": "vmess://eyJhZGQiOiAiODQuMTcuNDEuMiIsICJhaWQiOiAiMCIsICJhbHBuIjogIiIsICJiYXRjaCI6ICIiLCAiZWNoQ29uZmlnTGlzdCI6ICIiLCAiZWNoU2VydmVyS2V5cyI6ICIiLCAiZmFrZWhvc3RfZG9tYWluIjogIiIsICJmcCI6ICIiLCAiaG9zdCI6ICIiLCAiaWQiOiAiZjhjOGRjM2QtMGQzNy00NmIwLThiMzQtYTcyMzI4ODJmY2ZlIiwgImludGVydmFsIjogIiIsICJsZW5ndGgiOiAiIiwgIm11eCI6ICIiLCAibXV4Q29uY3VycmVuY3kiOiAiIiwgIm5ldCI6ICJ0Y3AiLCAicGFja2V0cyI6ICIiLCAicGF0aCI6ICIiLCAicG9ydCI6ICIxODAwMCIsICJwcyI6ICLwn4e68J+HuCB1bml0ZWQgc3RhdGVzICMwMiB8IDU2LjAgTWJwcyB8IEBxdzFsc1ZQTiIsICJzY3kiOiAiYXV0byIsICJzbmkiOiAiIiwgInRscyI6ICIiLCAidHlwZSI6ICJub25lIiwgInYiOiAiMiIsICJ4aHR0cF9leHRyYSI6ICIifQ==",
+      "uri": "vmess://eyJhZGQiOiAiODQuMTcuNDEuMiIsICJhaWQiOiAiMCIsICJhbHBuIjogIiIsICJiYXRjaCI6ICIiLCAiZWNoQ29uZmlnTGlzdCI6ICIiLCAiZWNoU2VydmVyS2V5cyI6ICIiLCAiZmFrZWhvc3RfZG9tYWluIjogIiIsICJmcCI6ICIiLCAiaG9zdCI6ICIiLCAiaWQiOiAiZjhjOGRjM2QtMGQzNy00NmIwLThiMzQtYTcyMzI4ODJmY2ZlIiwgImludGVydmFsIjogIiIsICJsZW5ndGgiOiAiIiwgIm11eCI6ICIiLCAibXV4Q29uY3VycmVuY3kiOiAiIiwgIm5ldCI6ICJ0Y3AiLCAicGFja2V0cyI6ICIiLCAicGF0aCI6ICIiLCAicG9ydCI6ICIxODAwMCIsICJwcyI6ICLwn4e68J+HuCB1bml0ZWQgc3RhdGVzICMwMyB8IDU1LjEgTWJwcyB8IEBxdzFsc1ZQTiIsICJzY3kiOiAiYXV0byIsICJzbmkiOiAiIiwgInRscyI6ICIiLCAidHlwZSI6ICJub25lIiwgInYiOiAiMiIsICJ4aHR0cF9leHRyYSI6ICIifQ==",
       "xray": {
-        "remarks": "🇺🇸 united states #02 | 56.0 Mbps | @qw1lsVPN",
-        "ps": "🇺🇸 united states #02 | 56.0 Mbps | @qw1lsVPN",
+        "remarks": "🇺🇸 united states #03 | 55.1 Mbps | @qw1lsVPN",
+        "ps": "🇺🇸 united states #03 | 55.1 Mbps | @qw1lsVPN",
         "log": {
           "loglevel": "warning"
         },
@@ -1522,18 +1715,18 @@
       }
     },
     {
-      "name": "🇺🇸 united states #03 | 7.2 Mbps | @qw1lsVPN",
-      "group": "united states | 3 нод | @qw1lsVPN",
+      "name": "🇺🇸 united states #04 | 39.8 Mbps | @qw1lsVPN",
+      "group": "united states | 5 нод | @qw1lsVPN",
       "country": "United States",
       "country_code": "US",
       "sni": null,
       "sni_pool": [],
-      "speed_mbps": 7.2,
+      "speed_mbps": 39.8,
       "white_list": false,
-      "uri": "vmess://eyJhZGQiOiAiMTY5LjE5Ny4xNDIuMjIiLCAicG9ydCI6ICIxODAwMCIsICJpZCI6ICJmOGM4ZGMzZC0wZDM3LTQ2YjAtOGIzNC1hNzIzMjg4MmZjZmUiLCAiYWlkIjogIjAiLCAic2N5IjogImF1dG8iLCAibmV0IjogInRjcCIsICJ2IjogIjIiLCAicHMiOiAi8J+HuvCfh7ggdW5pdGVkIHN0YXRlcyAjMDMgfCA3LjIgTWJwcyB8IEBxdzFsc1ZQTiIsICJob3N0IjogIiIsICJwYXRoIjogIiIsICJ0bHMiOiAiIiwgInNuaSI6ICIiLCAidHlwZSI6ICJub25lIiwgInNlcnZlclBvcnQiOiAwLCAibmF0aW9uIjogIiJ9",
+      "uri": "vmess://eyJhZGQiOiAiMTY5LjE5Ny4xNDIuMjIiLCAicG9ydCI6ICIxODAwMCIsICJpZCI6ICJmOGM4ZGMzZC0wZDM3LTQ2YjAtOGIzNC1hNzIzMjg4MmZjZmUiLCAiYWlkIjogIjAiLCAic2N5IjogImF1dG8iLCAibmV0IjogInRjcCIsICJ2IjogIjIiLCAicHMiOiAi8J+HuvCfh7ggdW5pdGVkIHN0YXRlcyAjMDQgfCAzOS44IE1icHMgfCBAcXcxbHNWUE4iLCAiaG9zdCI6ICIiLCAicGF0aCI6ICIiLCAidGxzIjogIiIsICJzbmkiOiAiIiwgInR5cGUiOiAibm9uZSIsICJzZXJ2ZXJQb3J0IjogMCwgIm5hdGlvbiI6ICIifQ==",
       "xray": {
-        "remarks": "🇺🇸 united states #03 | 7.2 Mbps | @qw1lsVPN",
-        "ps": "🇺🇸 united states #03 | 7.2 Mbps | @qw1lsVPN",
+        "remarks": "🇺🇸 united states #04 | 39.8 Mbps | @qw1lsVPN",
+        "ps": "🇺🇸 united states #04 | 39.8 Mbps | @qw1lsVPN",
         "log": {
           "loglevel": "warning"
         },
@@ -1590,18 +1783,18 @@
       }
     },
     {
-      "name": "🇨🇦 canada #01 | 50.6 Mbps | @qw1lsVPN",
-      "group": "canada | 2 нод | @qw1lsVPN",
-      "country": "Canada",
-      "country_code": "CA",
+      "name": "🇺🇸 united states #05 | 39.5 Mbps | @qw1lsVPN",
+      "group": "united states | 5 нод | @qw1lsVPN",
+      "country": "United States",
+      "country_code": "US",
       "sni": null,
       "sni_pool": [],
-      "speed_mbps": 50.6,
+      "speed_mbps": 39.5,
       "white_list": false,
-      "uri": "vmess://eyJhZGQiOiAiMTM0LjE5NS4xOTYuMjExIiwgImFpZCI6ICIwIiwgImFscG4iOiAiIiwgImNwIjogIiIsICJjcyI6ICIiLCAiZGlhbE1vZGUiOiAiIiwgImVzciI6ICIiLCAiZnAiOiAiIiwgImhvc3QiOiAibGVhcm4uaGVhbHRoY2FyZWpvYnNodWJlbmhhbmNlbWVkaWNhbHByb2Zlc3Npb25hbHNraWxsc3RvZGF5LmNvbSIsICJpZCI6ICJmOGM4ZGMzZC0wZDM3LTQ2YjAtOGIzNC1hNzIzMjg4MmZjZmUiLCAiaW5zZWN1cmUiOiAiMCIsICJuZXQiOiAidGNwIiwgInBhdGgiOiAiLyIsICJwY3MiOiAiIiwgInBvcnQiOiAiMTgwMDAiLCAicHMiOiAi8J+HqPCfh6YgY2FuYWRhICMwMSB8IDUwLjYgTWJwcyB8IEBxdzFsc1ZQTiIsICJzY3kiOiAiYXV0byIsICJzbmkiOiAibGVhcm4uaGVhbHRoY2FyZWpvYnNodWJlbmhhbmNlbWVkaWNhbHByb2Zlc3Npb25hbHNraWxsc3RvZGF5LmNvbSIsICJ0bHMiOiAiIiwgInR1dCI6ICIiLCAidHlwZSI6ICJub25lIiwgInYiOiAiMiIsICJ2Y24iOiAiIn0=",
+      "uri": "vmess://eyJ2IjogIjIiLCAicHMiOiAi8J+HuvCfh7ggdW5pdGVkIHN0YXRlcyAjMDUgfCAzOS41IE1icHMgfCBAcXcxbHNWUE4iLCAiYWRkIjogIjY3LjIyMC44NS40NiIsICJwb3J0IjogIjE4MDAwIiwgImlkIjogImY4YzhkYzNkLTBkMzctNDZiMC04YjM0LWE3MjMyODgyZmNmZSIsICJhaWQiOiAiMCIsICJzY3kiOiAiYWVzLTEyOC1nY20iLCAibmV0IjogInRjcCIsICJ0eXBlIjogIiIsICJ0bHMiOiAiIn0=",
       "xray": {
-        "remarks": "🇨🇦 canada #01 | 50.6 Mbps | @qw1lsVPN",
-        "ps": "🇨🇦 canada #01 | 50.6 Mbps | @qw1lsVPN",
+        "remarks": "🇺🇸 united states #05 | 39.5 Mbps | @qw1lsVPN",
+        "ps": "🇺🇸 united states #05 | 39.5 Mbps | @qw1lsVPN",
         "log": {
           "loglevel": "warning"
         },
@@ -1629,7 +1822,7 @@
             "settings": {
               "vnext": [
                 {
-                  "address": "134.195.196.211",
+                  "address": "67.220.85.46",
                   "port": 18000,
                   "users": [
                     {
@@ -1658,18 +1851,18 @@
       }
     },
     {
-      "name": "🇨🇦 canada #02 | 42.9 Mbps | @qw1lsVPN",
+      "name": "🇨🇦 canada #01 | 68.7 Mbps | @qw1lsVPN",
       "group": "canada | 2 нод | @qw1lsVPN",
       "country": "Canada",
       "country_code": "CA",
       "sni": null,
       "sni_pool": [],
-      "speed_mbps": 42.9,
+      "speed_mbps": 68.7,
       "white_list": false,
-      "uri": "vmess://eyJhZGQiOiAiMjMuMTYyLjIwMC4xOTgiLCAiYWlkIjogIjAiLCAiYWxwbiI6ICIiLCAiZnAiOiAiIiwgImhvc3QiOiAiIiwgImlkIjogImY4YzhkYzNkLTBkMzctNDZiMC04YjM0LWE3MjMyODgyZmNmZSIsICJpbnNlY3VyZSI6ICIwIiwgIm5ldCI6ICJ0Y3AiLCAicGF0aCI6ICIiLCAicGNzIjogIiIsICJwb3J0IjogIjE4MDAwIiwgInBzIjogIvCfh6jwn4emIGNhbmFkYSAjMDIgfCA0Mi45IE1icHMgfCBAcXcxbHNWUE4iLCAic2N5IjogImF1dG8iLCAic25pIjogIiIsICJ0bHMiOiAiIiwgInR5cGUiOiAibm9uZSIsICJ2IjogIjIiLCAidmNuIjogIiJ9",
+      "uri": "vmess://eyJhZGQiOiAiMjMuMTYyLjIwMC4xOTgiLCAiYWlkIjogIjAiLCAiYWxwbiI6ICIiLCAiZnAiOiAiIiwgImhvc3QiOiAiIiwgImlkIjogImY4YzhkYzNkLTBkMzctNDZiMC04YjM0LWE3MjMyODgyZmNmZSIsICJpbnNlY3VyZSI6ICIwIiwgIm5ldCI6ICJ0Y3AiLCAicGF0aCI6ICIiLCAicGNzIjogIiIsICJwb3J0IjogIjE4MDAwIiwgInBzIjogIvCfh6jwn4emIGNhbmFkYSAjMDEgfCA2OC43IE1icHMgfCBAcXcxbHNWUE4iLCAic2N5IjogImF1dG8iLCAic25pIjogIiIsICJ0bHMiOiAiIiwgInR5cGUiOiAibm9uZSIsICJ2IjogIjIiLCAidmNuIjogIiJ9",
       "xray": {
-        "remarks": "🇨🇦 canada #02 | 42.9 Mbps | @qw1lsVPN",
-        "ps": "🇨🇦 canada #02 | 42.9 Mbps | @qw1lsVPN",
+        "remarks": "🇨🇦 canada #01 | 68.7 Mbps | @qw1lsVPN",
+        "ps": "🇨🇦 canada #01 | 68.7 Mbps | @qw1lsVPN",
         "log": {
           "loglevel": "warning"
         },
@@ -1726,174 +1919,18 @@
       }
     },
     {
-      "name": "🇳🇱 netherlands #01 | SNI: yandex.ru | 1.8 Mbps | @qw1lsVPN",
-      "group": "netherlands | 2 нод | @qw1lsVPN",
-      "country": "Netherlands",
-      "country_code": "NL",
-      "sni": "yandex.ru",
-      "sni_pool": [
-        "gosuslugi.ru",
-        "yandex.ru",
-        "ozon.ru"
-      ],
-      "speed_mbps": 1.8,
-      "white_list": false,
-      "uri": "vless://04812b68-47ad-48ee-b96d-ab9127679634@147.45.61.144:443/?type=tcp&encryption=none&flow=xtls-rprx-vision&sni=yandex.ru&fp=firefox&security=reality&pbk=tmiOsPsVgiWU7usQWetCpVdEp3ZTWl9tPY-r399JdCs&sid=b725584749527b07#%F0%9F%87%B3%F0%9F%87%B1%20netherlands%20%2301%20%7C%20SNI%3A%20yandex.ru%20%7C%201.8%20Mbps%20%7C%20%40qw1lsVPN",
-      "xray": {
-        "remarks": "🇳🇱 netherlands #01 | SNI: yandex.ru | 1.8 Mbps | @qw1lsVPN",
-        "ps": "🇳🇱 netherlands #01 | SNI: yandex.ru | 1.8 Mbps | @qw1lsVPN",
-        "log": {
-          "loglevel": "warning"
-        },
-        "inbounds": [
-          {
-            "tag": "socks-in",
-            "port": 10808,
-            "listen": "127.0.0.1",
-            "protocol": "socks",
-            "settings": {
-              "udp": true
-            }
-          },
-          {
-            "tag": "http-in",
-            "port": 10809,
-            "listen": "127.0.0.1",
-            "protocol": "http"
-          }
-        ],
-        "outbounds": [
-          {
-            "tag": "proxy",
-            "protocol": "vless",
-            "settings": {
-              "vnext": [
-                {
-                  "address": "147.45.61.144",
-                  "port": 443,
-                  "users": [
-                    {
-                      "id": "04812b68-47ad-48ee-b96d-ab9127679634",
-                      "encryption": "none",
-                      "flow": "xtls-rprx-vision"
-                    }
-                  ]
-                }
-              ]
-            },
-            "streamSettings": {
-              "network": "tcp",
-              "security": "reality",
-              "realitySettings": {
-                "fingerprint": "firefox",
-                "serverName": "yandex.ru",
-                "publicKey": "tmiOsPsVgiWU7usQWetCpVdEp3ZTWl9tPY-r399JdCs",
-                "shortId": "b725584749527b07"
-              }
-            }
-          },
-          {
-            "tag": "direct",
-            "protocol": "freedom"
-          },
-          {
-            "tag": "block",
-            "protocol": "blackhole"
-          }
-        ]
-      }
-    },
-    {
-      "name": "🇳🇱 netherlands #02 | SNI: ozon.ru | 1.8 Mbps | @qw1lsVPN",
-      "group": "netherlands | 2 нод | @qw1lsVPN",
-      "country": "Netherlands",
-      "country_code": "NL",
-      "sni": "ozon.ru",
-      "sni_pool": [
-        "gosuslugi.ru",
-        "yandex.ru",
-        "ozon.ru"
-      ],
-      "speed_mbps": 1.8,
-      "white_list": false,
-      "uri": "vless://04812b68-47ad-48ee-b96d-ab9127679634@147.45.61.144:443/?type=tcp&encryption=none&flow=xtls-rprx-vision&sni=ozon.ru&fp=firefox&security=reality&pbk=tmiOsPsVgiWU7usQWetCpVdEp3ZTWl9tPY-r399JdCs&sid=b725584749527b07#%F0%9F%87%B3%F0%9F%87%B1%20netherlands%20%2302%20%7C%20SNI%3A%20ozon.ru%20%7C%201.8%20Mbps%20%7C%20%40qw1lsVPN",
-      "xray": {
-        "remarks": "🇳🇱 netherlands #02 | SNI: ozon.ru | 1.8 Mbps | @qw1lsVPN",
-        "ps": "🇳🇱 netherlands #02 | SNI: ozon.ru | 1.8 Mbps | @qw1lsVPN",
-        "log": {
-          "loglevel": "warning"
-        },
-        "inbounds": [
-          {
-            "tag": "socks-in",
-            "port": 10808,
-            "listen": "127.0.0.1",
-            "protocol": "socks",
-            "settings": {
-              "udp": true
-            }
-          },
-          {
-            "tag": "http-in",
-            "port": 10809,
-            "listen": "127.0.0.1",
-            "protocol": "http"
-          }
-        ],
-        "outbounds": [
-          {
-            "tag": "proxy",
-            "protocol": "vless",
-            "settings": {
-              "vnext": [
-                {
-                  "address": "147.45.61.144",
-                  "port": 443,
-                  "users": [
-                    {
-                      "id": "04812b68-47ad-48ee-b96d-ab9127679634",
-                      "encryption": "none",
-                      "flow": "xtls-rprx-vision"
-                    }
-                  ]
-                }
-              ]
-            },
-            "streamSettings": {
-              "network": "tcp",
-              "security": "reality",
-              "realitySettings": {
-                "fingerprint": "firefox",
-                "serverName": "ozon.ru",
-                "publicKey": "tmiOsPsVgiWU7usQWetCpVdEp3ZTWl9tPY-r399JdCs",
-                "shortId": "b725584749527b07"
-              }
-            }
-          },
-          {
-            "tag": "direct",
-            "protocol": "freedom"
-          },
-          {
-            "tag": "block",
-            "protocol": "blackhole"
-          }
-        ]
-      }
-    },
-    {
-      "name": "🇸🇬 singapore #01 | 18.9 Mbps | @qw1lsVPN",
-      "group": "singapore | 2 нод | @qw1lsVPN",
-      "country": "Singapore",
-      "country_code": "SG",
+      "name": "🇨🇦 canada #02 | 40.3 Mbps | @qw1lsVPN",
+      "group": "canada | 2 нод | @qw1lsVPN",
+      "country": "Canada",
+      "country_code": "CA",
       "sni": null,
       "sni_pool": [],
-      "speed_mbps": 18.9,
+      "speed_mbps": 40.3,
       "white_list": false,
-      "uri": "vmess://eyJ2IjogIjIiLCAicHMiOiAi8J+HuPCfh6wgc2luZ2Fwb3JlICMwMSB8IDE4LjkgTWJwcyB8IEBxdzFsc1ZQTiIsICJhZGQiOiAiMTQ5Ljg4LjIzLjIwNyIsICJwb3J0IjogIjE4MDAwIiwgImlkIjogImY4YzhkYzNkLTBkMzctNDZiMC04YjM0LWE3MjMyODgyZmNmZSIsICJhaWQiOiAiMCIsICJzY3kiOiAiYXV0byIsICJuZXQiOiAidGNwIiwgInR5cGUiOiAibm9uZSIsICJob3N0IjogIi8/VGVsZWdyYW0tLS1QTEFOQl9ORVQtLS1QTEFOQl9ORVQtLS1QTEFOQl9ORVQtLS1QTEFOQl9ORVQiLCAicGF0aCI6ICIiLCAidGxzIjogIm5vbmUiLCAic25pIjogIiIsICJhbHBuIjogIiIsICJmcCI6ICIiLCAiaW5zZWN1cmUiOiAiIiwgInBjcyI6ICIiLCAidmNuIjogIiIsICJlY2giOiAiIiwgInBxdiI6ICIifQ==",
+      "uri": "vmess://eyJhZGQiOiAiMTM0LjE5NS4xOTYuMjExIiwgImFpZCI6ICIwIiwgImFscG4iOiAiIiwgImNwIjogIiIsICJjcyI6ICIiLCAiZGlhbE1vZGUiOiAiIiwgImVzciI6ICIiLCAiZnAiOiAiIiwgImhvc3QiOiAibGVhcm4uaGVhbHRoY2FyZWpvYnNodWJlbmhhbmNlbWVkaWNhbHByb2Zlc3Npb25hbHNraWxsc3RvZGF5LmNvbSIsICJpZCI6ICJmOGM4ZGMzZC0wZDM3LTQ2YjAtOGIzNC1hNzIzMjg4MmZjZmUiLCAiaW5zZWN1cmUiOiAiMCIsICJuZXQiOiAidGNwIiwgInBhdGgiOiAiLyIsICJwY3MiOiAiIiwgInBvcnQiOiAiMTgwMDAiLCAicHMiOiAi8J+HqPCfh6YgY2FuYWRhICMwMiB8IDQwLjMgTWJwcyB8IEBxdzFsc1ZQTiIsICJzY3kiOiAiYXV0byIsICJzbmkiOiAibGVhcm4uaGVhbHRoY2FyZWpvYnNodWJlbmhhbmNlbWVkaWNhbHByb2Zlc3Npb25hbHNraWxsc3RvZGF5LmNvbSIsICJ0bHMiOiAiIiwgInR1dCI6ICIiLCAidHlwZSI6ICJub25lIiwgInYiOiAiMiIsICJ2Y24iOiAiIn0=",
       "xray": {
-        "remarks": "🇸🇬 singapore #01 | 18.9 Mbps | @qw1lsVPN",
-        "ps": "🇸🇬 singapore #01 | 18.9 Mbps | @qw1lsVPN",
+        "remarks": "🇨🇦 canada #02 | 40.3 Mbps | @qw1lsVPN",
+        "ps": "🇨🇦 canada #02 | 40.3 Mbps | @qw1lsVPN",
         "log": {
           "loglevel": "warning"
         },
@@ -1921,7 +1958,7 @@
             "settings": {
               "vnext": [
                 {
-                  "address": "149.88.23.207",
+                  "address": "134.195.196.211",
                   "port": 18000,
                   "users": [
                     {
@@ -1950,18 +1987,18 @@
       }
     },
     {
-      "name": "🇸🇬 singapore #02 | 18.3 Mbps | @qw1lsVPN",
+      "name": "🇸🇬 singapore #01 | 23.7 Mbps | @qw1lsVPN",
       "group": "singapore | 2 нод | @qw1lsVPN",
       "country": "Singapore",
       "country_code": "SG",
       "sni": null,
       "sni_pool": [],
-      "speed_mbps": 18.3,
+      "speed_mbps": 23.7,
       "white_list": false,
-      "uri": "vmess://eyJ2IjogbnVsbCwgInBzIjogIvCfh7jwn4esIHNpbmdhcG9yZSAjMDIgfCAxOC4zIE1icHMgfCBAcXcxbHNWUE4iLCAiYWRkIjogIjE0OS44OC4yMy4yMDIiLCAicG9ydCI6IDE4MDAwLCAiaWQiOiAiZjhjOGRjM2QtMGQzNy00NmIwLThiMzQtYTcyMzI4ODJmY2ZlIiwgImFpZCI6ICIwIiwgInNjeSI6IG51bGwsICJuZXQiOiAidGNwIiwgInR5cGUiOiBudWxsLCAiaG9zdCI6ICIiLCAiYWxwbiI6IG51bGwsICJwYXRoIjogIi8iLCAidGxzIjogIiIsICJzbmkiOiBudWxsLCAiZnAiOiBudWxsfQ==",
+      "uri": "vmess://eyJ2IjogbnVsbCwgInBzIjogIvCfh7jwn4esIHNpbmdhcG9yZSAjMDEgfCAyMy43IE1icHMgfCBAcXcxbHNWUE4iLCAiYWRkIjogIjE0OS44OC4yMy4yMDIiLCAicG9ydCI6IDE4MDAwLCAiaWQiOiAiZjhjOGRjM2QtMGQzNy00NmIwLThiMzQtYTcyMzI4ODJmY2ZlIiwgImFpZCI6ICIwIiwgInNjeSI6IG51bGwsICJuZXQiOiAidGNwIiwgInR5cGUiOiBudWxsLCAiaG9zdCI6ICIiLCAiYWxwbiI6IG51bGwsICJwYXRoIjogIi8iLCAidGxzIjogIiIsICJzbmkiOiBudWxsLCAiZnAiOiBudWxsfQ==",
       "xray": {
-        "remarks": "🇸🇬 singapore #02 | 18.3 Mbps | @qw1lsVPN",
-        "ps": "🇸🇬 singapore #02 | 18.3 Mbps | @qw1lsVPN",
+        "remarks": "🇸🇬 singapore #01 | 23.7 Mbps | @qw1lsVPN",
+        "ps": "🇸🇬 singapore #01 | 23.7 Mbps | @qw1lsVPN",
         "log": {
           "loglevel": "warning"
         },
@@ -2018,22 +2055,18 @@
       }
     },
     {
-      "name": "🇫🇮 finland #01 | SNI: ozon.ru | 7.6 Mbps | @qw1lsVPN",
-      "group": "finland | 1 нод | @qw1lsVPN",
-      "country": "Finland",
-      "country_code": "FI",
-      "sni": "ozon.ru",
-      "sni_pool": [
-        "gosuslugi.ru",
-        "yandex.ru",
-        "ozon.ru"
-      ],
-      "speed_mbps": 7.6,
+      "name": "🇸🇬 singapore #02 | 23.6 Mbps | @qw1lsVPN",
+      "group": "singapore | 2 нод | @qw1lsVPN",
+      "country": "Singapore",
+      "country_code": "SG",
+      "sni": null,
+      "sni_pool": [],
+      "speed_mbps": 23.6,
       "white_list": false,
-      "uri": "vless://7f99eb58-5983-00aa-9c02-d8cea49f7074@13.143.137.100:443?encryption=none&type=xhttp&security=reality&sni=ozon.ru&pbk=0omtLHQHyKnV7w05maiOqvL5PvxdCQKw_zDqqgR28X8&sid=8d0ff3d6ec629371&fp=chrome&path=%2Faqkk8j6ayx76aw67mb&host=13.143.137.100#%F0%9F%87%AB%F0%9F%87%AE%20finland%20%2301%20%7C%20SNI%3A%20ozon.ru%20%7C%207.6%20Mbps%20%7C%20%40qw1lsVPN",
+      "uri": "vmess://eyJ2IjogIjIiLCAicHMiOiAi8J+HuPCfh6wgc2luZ2Fwb3JlICMwMiB8IDIzLjYgTWJwcyB8IEBxdzFsc1ZQTiIsICJhZGQiOiAiMTQ5Ljg4LjIzLjIwNyIsICJwb3J0IjogIjE4MDAwIiwgImlkIjogImY4YzhkYzNkLTBkMzctNDZiMC04YjM0LWE3MjMyODgyZmNmZSIsICJhaWQiOiAiMCIsICJzY3kiOiAiYXV0byIsICJuZXQiOiAidGNwIiwgInR5cGUiOiAibm9uZSIsICJob3N0IjogIi8/VGVsZWdyYW0tLS1QTEFOQl9ORVQtLS1QTEFOQl9ORVQtLS1QTEFOQl9ORVQtLS1QTEFOQl9ORVQiLCAicGF0aCI6ICIiLCAidGxzIjogIm5vbmUiLCAic25pIjogIiIsICJhbHBuIjogIiIsICJmcCI6ICIiLCAiaW5zZWN1cmUiOiAiIiwgInBjcyI6ICIiLCAidmNuIjogIiIsICJlY2giOiAiIiwgInBxdiI6ICIifQ==",
       "xray": {
-        "remarks": "🇫🇮 finland #01 | SNI: ozon.ru | 7.6 Mbps | @qw1lsVPN",
-        "ps": "🇫🇮 finland #01 | SNI: ozon.ru | 7.6 Mbps | @qw1lsVPN",
+        "remarks": "🇸🇬 singapore #02 | 23.6 Mbps | @qw1lsVPN",
+        "ps": "🇸🇬 singapore #02 | 23.6 Mbps | @qw1lsVPN",
         "log": {
           "loglevel": "warning"
         },
@@ -2057,33 +2090,98 @@
         "outbounds": [
           {
             "tag": "proxy",
-            "protocol": "vless",
+            "protocol": "vmess",
             "settings": {
               "vnext": [
                 {
-                  "address": "13.143.137.100",
-                  "port": 443,
+                  "address": "149.88.23.207",
+                  "port": 18000,
                   "users": [
                     {
-                      "id": "7f99eb58-5983-00aa-9c02-d8cea49f7074",
-                      "encryption": "none"
+                      "id": "f8c8dc3d-0d37-46b0-8b34-a7232882fcfe",
+                      "alterId": 0,
+                      "security": "auto"
                     }
                   ]
                 }
               ]
             },
             "streamSettings": {
-              "network": "xhttp",
-              "security": "reality",
-              "realitySettings": {
-                "fingerprint": "chrome",
-                "serverName": "ozon.ru",
-                "publicKey": "0omtLHQHyKnV7w05maiOqvL5PvxdCQKw_zDqqgR28X8",
-                "shortId": "8d0ff3d6ec629371"
-              },
-              "xhttpSettings": {
-                "path": "/aqkk8j6ayx76aw67mb",
-                "host": "13.143.137.100"
+              "network": "tcp",
+              "security": "none"
+            }
+          },
+          {
+            "tag": "direct",
+            "protocol": "freedom"
+          },
+          {
+            "tag": "block",
+            "protocol": "blackhole"
+          }
+        ]
+      }
+    },
+    {
+      "name": "🇭🇰 hong kong #01 | 76.3 Mbps | @qw1lsVPN",
+      "group": "hong kong | 1 нод | @qw1lsVPN",
+      "country": "Hong Kong",
+      "country_code": "HK",
+      "sni": null,
+      "sni_pool": [],
+      "speed_mbps": 76.3,
+      "white_list": false,
+      "uri": "vmess://eyJ2IjogMiwgInBzIjogIvCfh63wn4ewIGhvbmcga29uZyAjMDEgfCA3Ni4zIE1icHMgfCBAcXcxbHNWUE4iLCAiYWRkIjogIjE1Ni4yNDUuMjMyLjIzOSIsICJwb3J0IjogMzUwNDMsICJpZCI6ICJiMTVlNDgxZC0xN2U0LTQxYTgtODRjMi0yM2Q0ZjA1MTRkOWEiLCAiYWlkIjogMCwgInNjeSI6ICJhdXRvIiwgIm5ldCI6ICJ3cyIsICJ0eXBlIjogbnVsbCwgImhvc3QiOiAiMTU2LjI0NS4yMzIuMjM5IiwgInBhdGgiOiAiLyIsICJ0bHMiOiBmYWxzZSwgInNuaSI6ICIifQ==",
+      "xray": {
+        "remarks": "🇭🇰 hong kong #01 | 76.3 Mbps | @qw1lsVPN",
+        "ps": "🇭🇰 hong kong #01 | 76.3 Mbps | @qw1lsVPN",
+        "log": {
+          "loglevel": "warning"
+        },
+        "inbounds": [
+          {
+            "tag": "socks-in",
+            "port": 10808,
+            "listen": "127.0.0.1",
+            "protocol": "socks",
+            "settings": {
+              "udp": true
+            }
+          },
+          {
+            "tag": "http-in",
+            "port": 10809,
+            "listen": "127.0.0.1",
+            "protocol": "http"
+          }
+        ],
+        "outbounds": [
+          {
+            "tag": "proxy",
+            "protocol": "vmess",
+            "settings": {
+              "vnext": [
+                {
+                  "address": "156.245.232.239",
+                  "port": 35043,
+                  "users": [
+                    {
+                      "id": "b15e481d-17e4-41a8-84c2-23d4f0514d9a",
+                      "alterId": 0,
+                      "security": "auto"
+                    }
+                  ]
+                }
+              ]
+            },
+            "streamSettings": {
+              "network": "ws",
+              "security": "none",
+              "wsSettings": {
+                "path": "/",
+                "headers": {
+                  "Host": "156.245.232.239"
+                }
               }
             }
           },
