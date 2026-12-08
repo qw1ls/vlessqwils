@@ -41,7 +41,8 @@ SAFE_OUTPUT = os.getenv("SAFE_OUTPUT_FILE", "safe_configs.txt").strip()
 HAPP_JSON_FILE = os.getenv("HAPP_JSON_FILE", "happ_servers.json").strip()
 MAX_PER_COUNTRY = int(os.getenv("MAX_PER_COUNTRY", "20"))
 SECURITY_WORKERS = int(os.getenv("SECURITY_WORKERS", "12"))
-SECURITY_TIMEOUT = float(os.getenv("SECURITY_TIMEOUT", "4.0"))
+SECURITY_TIMEOUT = float(os.getenv("SECURITY_TIMEOUT", "3.5"))
+MAX_SAFE_LATENCY_MS = float(os.getenv("MAX_SAFE_LATENCY_MS", "1800.0"))
 BLACKLIST_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "blacklist_local.txt")
 
 TAG_HANDLE = "@qw1lsVPN"
@@ -262,6 +263,14 @@ def resolve_host(host: str) -> Optional[str]:
     except socket.gaierror:
         dns_cache[host] = None
         return None
+
+
+def is_ipv4_literal(value: str) -> bool:
+    try:
+        socket.inet_aton(value)
+        return True
+    except OSError:
+        return False
 
 
 def is_private_or_loopback_ip(ip_str: str) -> bool:
@@ -880,10 +889,17 @@ def _probe_url(
     proxies: Optional[dict[str, str]] = None,
     latency_out: Optional[list[float]] = None,
     verify_ssl: bool = False,
+    strict_host: bool = False,
 ) -> bool:
+    orig_host = (urllib.parse.urlparse(url).hostname or "").lower()
     t0 = time.perf_counter()
     r = requests.get(url, proxies=proxies, timeout=timeout, allow_redirects=True, verify=verify_ssl)
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
+
+    if strict_host:
+        final_host = (urllib.parse.urlparse(r.url or "").hostname or "").lower()
+        if orig_host and final_host and final_host != orig_host:
+            return False
 
     if expected_status is not None:
         if r.status_code != expected_status:
@@ -911,7 +927,7 @@ def _probe_url(
     return True
 
 
-def _has_transport_encryption(line: str) -> bool:
+def _passes_strict_security_config(line: str) -> bool:
     cleaned = clean_config_line(line)
     low = cleaned.lower()
     try:
@@ -919,18 +935,38 @@ def _has_transport_encryption(line: str) -> bool:
             p = urllib.parse.urlparse(cleaned)
             q = urllib.parse.parse_qs(p.query)
             sec = (q.get("security", ["none"])[0] or "none").strip().lower()
+            sni = (q.get("sni", [""])[0] or "").strip()
             pbk = (q.get("pbk", [""])[0] or "").strip()
+            allow_ins = (q.get("allowInsecure", ["0"])[0] or "0").strip().lower()
+            if allow_ins in ("1", "true"):
+                return False
             if sec == "reality":
-                return bool(pbk)
-            return sec == "tls"
+                if len(pbk) < 20:
+                    return False
+                if not sni or len(sni) < 4 or is_ipv4_literal(sni):
+                    return False
+                return True
+            if sec == "tls":
+                if not sni or len(sni) < 4 or is_ipv4_literal(sni):
+                    return False
+                return True
+            return False
+
         if low.startswith("trojan://"):
             p = urllib.parse.urlparse(cleaned)
+            password = urllib.parse.unquote(p.username or "").strip()
+            if len(password) < 6:
+                return False
             q = urllib.parse.parse_qs(p.query)
             sec = (q.get("security", ["tls"])[0] or "tls").strip().lower()
-            allow_insecure = (q.get("allowInsecure", ["0"])[0] or "0").strip().lower()
-            if sec == "none" or allow_insecure in ("1", "true"):
+            allow_ins = (q.get("allowInsecure", ["0"])[0] or "0").strip().lower()
+            sni = (q.get("sni", [p.hostname or ""])[0] or "").strip()
+            if sec == "none" or allow_ins in ("1", "true"):
+                return False
+            if not sni or len(sni) < 4 or is_ipv4_literal(sni):
                 return False
             return True
+
         if low.startswith("vmess://"):
             b64 = cleaned[8:]
             b64 += "=" * (-len(b64) % 4)
@@ -938,7 +974,15 @@ def _has_transport_encryption(line: str) -> bool:
             if not isinstance(data, dict):
                 return False
             tls_flag = str(data.get("tls", "")).strip().lower()
-            return tls_flag in ("tls", "1", "true")
+            if tls_flag not in ("tls", "1", "true"):
+                return False
+            aid = int(data.get("aid", 0) or 0)
+            if aid > 4:
+                return False
+            sni = str(data.get("sni") or data.get("host") or "").strip()
+            if not sni or len(sni) < 4 or is_ipv4_literal(sni):
+                return False
+            return True
     except Exception:
         return False
     return False
@@ -949,16 +993,17 @@ def security_check_item(
     started_at: float,
 ) -> Optional[tuple[float, str, str, str, bool]]:
     """
-    Второй этап поверх уже отфильтрованных рабочих серверов:
-    проверяет защиту транспорта, отсутствие локальных/запрещённых адресов
-    и стабильный HTTPS-ответ с проверкой TLS-сертификатов.
+    Усиленная проверка безопасности поверх уже прошедших отбор рабочих серверов:
+    1) строгие параметры шифрования/SNI/PBK, отсутствие allowInsecure;
+    2) отсутствие локальных/служебных IP и стран из BLOCKED_COUNTRIES;
+    3) проверка выхода трафика, SSL-сертификата, отсутствия редиректов и задержки.
     """
     spd, c_name, c_code, line, is_w = item
     if not time_left(started_at):
         return None
     if c_code in BLOCKED_COUNTRIES:
         return None
-    if not _has_transport_encryption(line):
+    if not _passes_strict_security_config(line):
         return None
 
     hp = extract_host_port(line)
@@ -990,24 +1035,49 @@ def security_check_item(
             "https": f"http://127.0.0.1:{http_port}",
         }
 
-        ok_count = 0
-        for url, exp_status in (
-            ("https://www.google.com/generate_204", 204),
-            ("https://cp.cloudflare.com/generate_204", 204),
-        ):
+        # Проверяем реальный exit IP через прокси
+        exit_ip = ""
+        for ip_url in ("https://api.ipify.org", "https://ifconfig.me/ip"):
             try:
-                if _probe_url(
-                    url,
-                    SECURITY_TIMEOUT,
-                    expected_status=exp_status,
-                    proxies=http_proxies,
-                    verify_ssl=True,
-                ):
-                    ok_count += 1
+                r_ip = requests.get(ip_url, proxies=http_proxies, timeout=SECURITY_TIMEOUT, verify=True)
+                cand = (r_ip.text or "").strip()
+                if r_ip.status_code == 200 and is_ipv4_literal(cand):
+                    exit_ip = cand
+                    break
             except requests.RequestException:
                 continue
 
-        if ok_count < 2:
+        if not exit_ip or is_private_or_loopback_ip(exit_ip):
+            return None
+
+        _, exit_code = get_country_by_ip_or_host(exit_ip)
+        if exit_code in BLOCKED_COUNTRIES:
+            return None
+
+        # Проверяем HTTPS с проверкой SSL, без редиректов на другой хост и по задержке
+        latencies: list[float] = []
+        checks = [
+            ("https://www.google.com/generate_204", 204, None),
+            ("https://cp.cloudflare.com/generate_204", 204, None),
+            ("https://cloudflare.com/cdn-cgi/trace", 200, "uag="),
+        ]
+        for url, exp_status, marker in checks:
+            try:
+                if not _probe_url(
+                    url,
+                    SECURITY_TIMEOUT,
+                    expected_status=exp_status,
+                    body_marker=marker,
+                    proxies=http_proxies,
+                    latency_out=latencies,
+                    verify_ssl=True,
+                    strict_host=True,
+                ):
+                    return None
+            except requests.RequestException:
+                return None
+
+        if not latencies or max(latencies) > MAX_SAFE_LATENCY_MS:
             return None
 
         return spd, c_name, c_code, line, is_w
@@ -1771,10 +1841,10 @@ def main() -> None:
         f"white list в конце: {len(white_located)}) | Топ-1: {top_country} ({top_spd:.1f} Mbps)"
     )
 
-    # Второй этап: прогоняем уже отфильтрованные рабочие серверы на безопасность
+    # Второй этап: усиленная проверка безопасности поверх уже отфильтрованных рабочих серверов
     log(
-        f"Этап безопасности: проверяем {len(located)} отфильтрованных серверов "
-        f"в {SECURITY_WORKERS} потоках..."
+        f"Усиленный этап безопасности: проверяем {len(located)} отфильтрованных серверов "
+        f"в {SECURITY_WORKERS} потоках (лимит отклика <= {MAX_SAFE_LATENCY_MS:.0f} мс)..."
     )
     safe_located: list[tuple[float, str, str, str, bool]] = []
     with ThreadPoolExecutor(max_workers=SECURITY_WORKERS) as ex:
@@ -1811,7 +1881,7 @@ def main() -> None:
         upload_to_github_with_retry(safe_text, SAFE_OUTPUT)
         log(f"Безопасных серверов сохранено в {SAFE_OUTPUT}: {len(safe_configs)}")
     else:
-        log(f"Ни один сервер не прошёл проверку безопасности — {SAFE_OUTPUT} не перезаписан.")
+        log(f"Ни один сервер не прошёл усиленную проверку безопасности — {SAFE_OUTPUT} не перезаписан.")
 
 
 if __name__ == "__main__":
