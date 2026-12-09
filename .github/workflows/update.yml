@@ -1,13 +1,14 @@
-name: Update VPN Configs
+name: Auto Update VPN Configs
 
 on:
   schedule:
-    - cron: "0 */2 * * *"
-    - cron: "30 1-23/2 * * *"
+    # Запуск каждые 1 час 30 минут (00:00, 01:30, 03:00, 04:30, ...)
+    - cron: "0 */3 * * *"
+    - cron: "30 1-23/3 * * *"
   workflow_dispatch:
 
 concurrency:
-  group: update-vpn-configs
+  group: auto-update-vpn-configs
   cancel-in-progress: false
 
 permissions:
@@ -16,14 +17,15 @@ permissions:
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 35
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
+          ref: main
+          token: ${{ secrets.GITHUB_TOKEN }}
           fetch-depth: 0
-          ref: ${{ github.ref_name || 'main' }}
 
       - name: Setup Python
         uses: actions/setup-python@v5
@@ -50,26 +52,30 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-          BRANCH: main
-          MAX_RUN_SECONDS: "1500"
+          BRANCH: "main"
+          MAX_RUN_SECONDS: "1600"
           MAX_WORKERS: "28"
           PING_WORKERS: "100"
           MAX_PER_COUNTRY: "20"
           MAX_SAFE_LATENCY_MS: "2600"
+          REALITY_SNI_EXPAND: "1"
+          REALITY_SNI_TOP_N: "3"
           OUTPUT_FILE: "working_configs.txt"
           SAFE_OUTPUT_FILE: "safe_configs.txt"
           HAPP_JSON_FILE: "happ_servers.json"
         run: |
           python3 checker.py
 
-      - name: Commit and push results
+      - name: Commit and push updated files
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git fetch origin "${BRANCH:-main}" || true
+          git checkout main || git checkout -b main
           git add -A
           if ! git diff --staged --quiet; then
-            git commit -m "chore: auto-update vpn configs ($(date -u '+%Y-%m-%d %H:%M UTC'))"
+            git commit -m "chore: auto-update configs ($(date -u '+%Y-%m-%d %H:%M UTC'))"
+            git pull --rebase --autostash origin main || true
+            git push origin main
+          else
+            echo "No changes to commit."
           fi
-          git pull --rebase --autostash origin "${BRANCH:-main}" || true
-          git push origin "HEAD:${BRANCH:-main}"
