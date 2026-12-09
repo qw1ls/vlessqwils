@@ -53,7 +53,7 @@ SECURITY_TIMEOUT = float(os.getenv("SECURITY_TIMEOUT", "4.0"))
 MAX_SAFE_LATENCY_MS = float(os.getenv("MAX_SAFE_LATENCY_MS", "2600.0"))
 BLACKLIST_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "blacklist_local.txt")
 
-# 1. Кандидаты RU-сайтов для предварительной проверки под Reality SNI
+# Кандидаты RU-сайтов для предварительной проверки под Reality / TLS SNI
 RU_SNI_CANDIDATES = [
     d.strip()
     for d in os.getenv(
@@ -69,6 +69,7 @@ REALITY_SNI_CHECK_TIMEOUT = float(os.getenv("REALITY_SNI_CHECK_TIMEOUT", "3.5"))
 
 TAG_HANDLE = "@qw1lsVPN"
 EU_FLAG = "🇪🇺"
+MOBILE_WL_FLAG = "📱"
 SAFE_BADGE = "🛡️ безопасный"
 DISCLAIMER_SUFFIX = "автор не гарантирует ПОЛНОЙ безопасности!"
 BLACKLIST_AGE_LIMIT = int(os.getenv("BLACKLIST_AGE_LIMIT", str(45 * 60)))
@@ -183,7 +184,7 @@ SPEEDTEST_URLS = [
 ]
 BLOCKED_COUNTRIES = {"JP", "VN", "AF", "IR", "TM", "CN", "KR"}
 
-# Шаблон Xray JSON для каждого сервера (без remnawave и без привязок к своему хосту)
+# Базовый шаблон Xray JSON для обычных серверов
 XRAY_BASE_TEMPLATE: dict = {
     "dns": {
         "tag": "dns_inbound",
@@ -561,6 +562,174 @@ XRAY_BASE_TEMPLATE: dict = {
     ],
 }
 
+# Шаблон Xray JSON для white list серверов (мобильный LTE/5G профиль с xhttp packet-up)
+XRAY_MOBILE_WHITELIST_TEMPLATE: dict = {
+    "dns": {
+        "tag": "dns_inbound",
+        "hosts": {
+            "domain:googleapis.cn": "googleapis.com",
+            "dns.google": ["8.8.8.8", "8.8.4.4"],
+            "one.one.one.one": ["1.1.1.1", "1.0.0.1"],
+            "common.dot.dns.yandex.net": ["77.88.8.8", "77.88.8.1"],
+        },
+        "queryStrategy": "UseIPv4",
+        "disableCache": False,
+        "disableFallback": False,
+        "servers": [
+            "https://common.dot.dns.yandex.net/dns-query",
+            "https://one.one.one.one/dns-query",
+            "https://dns.google/dns-query",
+            {
+                "address": "1.1.1.1",
+                "domains": [],
+                "port": 53,
+            },
+            {
+                "address": "8.8.8.8",
+                "domains": [],
+                "port": 53,
+            },
+        ],
+    },
+    "inbounds": [
+        {
+            "listen": "127.0.0.1",
+            "port": 10808,
+            "protocol": "socks",
+            "settings": {
+                "accounts": [
+                    {
+                        "pass": "7k7LC4mor5H9",
+                        "user": "happ-socks",
+                    }
+                ],
+                "auth": "password",
+                "udp": True,
+                "userLevel": 8,
+            },
+            "sniffing": {
+                "destOverride": ["http", "tls", "quic"],
+                "enabled": True,
+            },
+            "tag": "socks",
+        },
+        {
+            "listen": "127.0.0.1",
+            "port": 10809,
+            "protocol": "http",
+            "settings": {
+                "allowTransparent": False,
+                "userLevel": 8,
+            },
+            "sniffing": {
+                "destOverride": ["http", "tls", "quic"],
+                "enabled": True,
+            },
+            "tag": "http",
+        },
+        {
+            "listen": "127.0.0.1",
+            "port": 11111,
+            "protocol": "dokodemo-door",
+            "settings": {
+                "address": "127.0.0.1",
+            },
+            "tag": "metrics_in",
+        },
+    ],
+    "log": {
+        "loglevel": "warning",
+    },
+    "metrics": {
+        "tag": "metrics_out",
+    },
+    "outbounds": [
+        {
+            "tag": "direct",
+            "protocol": "freedom",
+            "settings": {
+                "domainStrategy": "UseIPv4",
+            },
+        },
+        {
+            "tag": "block",
+            "protocol": "blackhole",
+            "settings": {
+                "response": {
+                    "type": "http",
+                },
+            },
+        },
+        {
+            "tag": "dns-out",
+            "protocol": "dns",
+        },
+        {
+            "tag": "metrics_out",
+            "protocol": "freedom",
+        },
+    ],
+    "policy": {
+        "levels": {
+            "0": {
+                "statsUserDownlink": True,
+                "statsUserUplink": True,
+            },
+            "8": {
+                "connIdle": 300,
+                "downlinkOnly": 1,
+                "handshake": 4,
+                "uplinkOnly": 1,
+            },
+        },
+        "system": {
+            "statsInboundDownlink": True,
+            "statsInboundUplink": True,
+            "statsOutboundDownlink": True,
+            "statsOutboundUplink": True,
+        },
+    },
+    "remarks": "",
+    "routing": {
+        "domainMatcher": "hybrid",
+        "domainStrategy": "IPIfNonMatch",
+        "rules": [
+            {
+                "inboundTag": ["metrics_in"],
+                "outboundTag": "metrics_out",
+            },
+            {
+                "inboundTag": ["socks"],
+                "outboundTag": "proxy",
+                "port": "53",
+            },
+            {
+                "network": "udp",
+                "outboundTag": "dns-out",
+                "port": "53",
+            },
+            {
+                "ip": ["77.88.8.8", "77.88.8.1", "8.8.8.8"],
+                "outboundTag": "direct",
+                "port": "53",
+            },
+            {
+                "ip": ["geoip:private", "geoip:ru"],
+                "outboundTag": "direct",
+            },
+            {
+                "domain": [
+                    "geosite:private",
+                    "geosite:category-ru",
+                    "regexp:.*\\.ru$",
+                ],
+                "outboundTag": "direct",
+            },
+        ],
+    },
+    "stats": {},
+}
+
 blacklist_dict: dict[tuple[str, int], int] = {}
 blacklist_lock = Lock()
 country_cache: dict[str, tuple[str, str]] = {}
@@ -637,7 +806,7 @@ def select_working_ru_sni_pool() -> list[str]:
     if not REALITY_SNI_EXPAND or not RU_SNI_CANDIDATES:
         return []
 
-    log(f"Предварительная проверка {len(RU_SNI_CANDIDATES)} RU-сайтов для Reality SNI (TLS 1.3 + H2)...")
+    log(f"Предварительная проверка {len(RU_SNI_CANDIDATES)} RU-сайтов для SNI (TLS 1.3 + H2)...")
     working: list[tuple[str, float]] = []
     with ThreadPoolExecutor(max_workers=min(12, len(RU_SNI_CANDIDATES))) as ex:
         fut_map = {ex.submit(probe_single_ru_sni, d): d for d in RU_SNI_CANDIDATES}
@@ -1214,7 +1383,209 @@ def _line_to_outbound(line: str, tag: str = "proxy") -> Optional[dict]:
     return None
 
 
-def build_full_xray_config(outbound: dict, remarks: str) -> dict:
+def _extract_server_sni_and_host(line: str, outbound: dict, sni_pool: list[str]) -> str:
+    if sni_pool:
+        return sni_pool[0]
+    stream = outbound.get("streamSettings") or {}
+    sec = stream.get("security")
+    if sec == "reality":
+        sn = (stream.get("realitySettings") or {}).get("serverName")
+        if sn and not is_ipv4_literal(sn):
+            return sn
+    if sec == "tls":
+        sn = (stream.get("tlsSettings") or {}).get("serverName")
+        if sn and not is_ipv4_literal(sn):
+            return sn
+    hp = extract_host_port(line)
+    if hp and not is_ipv4_literal(hp[0]):
+        return hp[0]
+    return "gosuslugi.ru"
+
+
+def build_mobile_whitelist_xray_config(
+    line: str,
+    outbound: dict,
+    remarks: str,
+    sni_pool: list[str],
+) -> dict:
+    """
+    Собирает полный Xray-конфиг для white list сервера по мобильному LTE/5G профилю
+    (xhttp + packet-up, socks с happ-socks, http на 10809, metrics на 11111).
+    """
+    cfg = copy.deepcopy(XRAY_MOBILE_WHITELIST_TEMPLATE)
+    cfg["remarks"] = remarks
+
+    hp = extract_host_port(line)
+    address = hp[0] if hp else "127.0.0.1"
+    port = hp[1] if hp else 443
+    active_sni = _extract_server_sni_and_host(line, outbound, sni_pool)
+
+    # Извлекаем учётные данные из исходного outbound (если vless/vmess/trojan)
+    proto = outbound.get("protocol", "vless")
+    vnext = (outbound.get("settings") or {}).get("vnext") or []
+    servers_list = (outbound.get("settings") or {}).get("servers") or []
+
+    if proto == "vless" and vnext:
+        u0 = (vnext[0].get("users") or [{}])[0]
+        uid = u0.get("id", "")
+        enc = u0.get("encryption", "none")
+        mobile_outbound: dict = {
+            "tag": "proxy",
+            "protocol": "vless",
+            "settings": {
+                "vnext": [
+                    {
+                        "address": address,
+                        "port": port,
+                        "users": [
+                            {
+                                "id": uid,
+                                "encryption": enc,
+                                "level": 8,
+                            }
+                        ],
+                    }
+                ]
+            },
+        }
+    elif proto == "vmess" and vnext:
+        u0 = (vnext[0].get("users") or [{}])[0]
+        mobile_outbound = {
+            "tag": "proxy",
+            "protocol": "vmess",
+            "settings": {
+                "vnext": [
+                    {
+                        "address": address,
+                        "port": port,
+                        "users": [
+                            {
+                                "id": u0.get("id", ""),
+                                "alterId": int(u0.get("alterId", 0) or 0),
+                                "security": u0.get("security", "auto"),
+                                "level": 8,
+                            }
+                        ],
+                    }
+                ]
+            },
+        }
+    elif proto == "trojan" and servers_list:
+        s0 = servers_list[0]
+        mobile_outbound = {
+            "tag": "proxy",
+            "protocol": "trojan",
+            "settings": {
+                "servers": [
+                    {
+                        "address": address,
+                        "port": port,
+                        "password": s0.get("password", ""),
+                        "level": 8,
+                    }
+                ]
+            },
+        }
+    else:
+        mobile_outbound = copy.deepcopy(outbound)
+        mobile_outbound["tag"] = "proxy"
+
+    # Сохраняем исходный path, если он был задан в конфиге, иначе /library/digest/
+    orig_stream = outbound.get("streamSettings") or {}
+    orig_net = orig_stream.get("network")
+    orig_path = "/library/digest/"
+    if orig_net == "ws":
+        orig_path = (orig_stream.get("wsSettings") or {}).get("path") or orig_path
+    elif orig_net == "httpupgrade":
+        orig_path = (orig_stream.get("httpupgradeSettings") or {}).get("path") or orig_path
+    elif orig_net == "xhttp":
+        orig_path = (orig_stream.get("xhttpSettings") or {}).get("path") or orig_path
+    elif orig_net == "http":
+        orig_path = (orig_stream.get("httpSettings") or {}).get("path") or orig_path
+    if not orig_path.startswith("/"):
+        orig_path = "/" + orig_path
+
+    mobile_outbound["streamSettings"] = {
+        "network": "xhttp",
+        "security": "tls",
+        "tlsSettings": {
+            "serverName": active_sni,
+            "alpn": ["h2", "http/1.1"],
+            "fingerprint": "firefox",
+            "publicKey": "",
+            "shortId": "",
+            "show": False,
+            "spiderX": "",
+            "allowInsecure": False,
+        },
+        "xhttpSettings": {
+            "mode": "packet-up",
+            "host": active_sni,
+            "path": orig_path,
+            "scMaxConcurrentPosts": 10,
+            "scMaxEachPostBytes": 1000000,
+            "scMinPostsIntervalMs": 30,
+            "extra": {
+                "headers": {
+                    "Accept": "application/octet-stream,*/*;q=0.8",
+                    "Accept-Language": "ru,en;q=0.8",
+                    "Cache-Control": "no-store,no-cache",
+                    "Origin": f"https://{active_sni}",
+                    "Referer": f"https://{active_sni}/notes/",
+                    "Sec-Fetch-Dest": "empty",
+                    "Sec-Fetch-Mode": "cors",
+                    "Sec-Fetch-Site": "same-origin",
+                    "User-Agent": (
+                        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                        "AppleWebKit/537.36 (KHTML, like Gecko) "
+                        "Chrome/131.0.0.0 Safari/537.36"
+                    ),
+                },
+                "scMaxBufferedPosts": 100,
+                "scMaxEachPostBytes": "1536-1536",
+                "scMinPostsIntervalMs": "60-75",
+                "scStreamUpServerSecs": "75-210",
+                "seqKey": "part",
+                "seqPlacement": "query",
+                "sessionIDKey": "sid",
+                "sessionIDLength": "26-30",
+                "sessionIDPlacement": "query",
+                "sessionIDTable": "abcdefghijkmnpqrstuvwxyz23456789",
+                "sessionKey": "sid",
+                "sessionPlacement": "query",
+                "uplinkChunkSize": "2048-2048",
+                "uplinkDataKey": "x_data",
+                "uplinkDataPlacement": "cookie",
+                "uplinkHTTPMethod": "GET",
+                "xPaddingBytes": "128-256",
+                "xPaddingHeader": "X-Padding",
+                "xPaddingKey": "x_padding",
+                "xPaddingObfsMode": True,
+                "xPaddingPlacement": "cookie",
+            },
+        },
+    }
+    mobile_outbound["mux"] = {
+        "enabled": False,
+        "concurrency": -1,
+        "xudpConcurrency": 8,
+        "xudpProxyUDP443": "",
+    }
+
+    cfg["outbounds"] = [mobile_outbound] + cfg["outbounds"]
+    return cfg
+
+
+def build_full_xray_config(
+    line: str,
+    outbound: dict,
+    remarks: str,
+    is_white: bool,
+    sni_pool: list[str],
+) -> dict:
+    if is_white:
+        return build_mobile_whitelist_xray_config(line, outbound, remarks, sni_pool)
+
     cfg = copy.deepcopy(XRAY_BASE_TEMPLATE)
     cfg["remarks"] = remarks
     proxy_out = copy.deepcopy(outbound)
@@ -2046,7 +2417,7 @@ def format_server_label(
         wl_part = "white list | " if is_white else ""
         return f"{SAFE_BADGE} | {wl_part}{country_display}{sni_part} | {spd:.1f} Mbps | {TAG_HANDLE}"
     if is_white:
-        return f"{EU_FLAG} white list | {country_display}{sni_part} | {spd:.1f} Mbps | {TAG_HANDLE}"
+        return f"{EU_FLAG} {MOBILE_WL_FLAG} LTE/5G white list | {country_display}{sni_part} | {spd:.1f} Mbps | {TAG_HANDLE}"
     prefix = "⚡ " if idx < 3 else ""
     return f"{prefix}{country_display}{sni_part} | {spd:.1f} Mbps | {TAG_HANDLE}"
 
@@ -2068,8 +2439,9 @@ def save_happ_country_json(
     file_path: str = HAPP_JSON_FILE,
 ) -> tuple[int, int]:
     """
-    Сохраняет JSON в виде массива готовых Xray-конфигов (по одному на каждый сервер),
-    чтобы Happ читал каждую ноду как отдельный сервер с её названием и настройками.
+    Сохраняет JSON в виде массива готовых Xray-конфигов (по одному на каждый сервер):
+    - для white list серверов используется мобильный LTE/5G профиль (xhttp packet-up);
+    - для обычных серверов используется стандартный Xray-шаблон.
     """
     by_country: dict[str, list[tuple[float, str, str, str, bool, Optional[str]]]] = {}
     for spd, country_name, country_code, line, is_w, sni_tag in located_items:
@@ -2091,10 +2463,24 @@ def save_happ_country_json(
             outbound = _line_to_outbound(line, tag="proxy")
             if not outbound:
                 continue
-            wl_tag = " | white list" if is_w else ""
             sni_suffix = f" | SNI: {sni_tag}" if sni_tag else ""
-            node_title = f"{flag} {country_lower} #{idx:02d}{wl_tag}{sni_suffix} | {spd:.1f} Mbps | {TAG_HANDLE}"
-            xray_cfg = build_full_xray_config(outbound, node_title)
+            if is_w:
+                node_title = (
+                    f"{flag} {MOBILE_WL_FLAG} LTE/5G white list {country_lower} #{idx:02d}"
+                    f"{sni_suffix} | {spd:.1f} Mbps | {TAG_HANDLE}"
+                )
+            else:
+                node_title = (
+                    f"{flag} {country_lower} #{idx:02d}"
+                    f"{sni_suffix} | {spd:.1f} Mbps | {TAG_HANDLE}"
+                )
+            xray_cfg = build_full_xray_config(
+                line=line,
+                outbound=outbound,
+                remarks=node_title,
+                is_white=is_w,
+                sni_pool=sni_pool,
+            )
             xray_profiles.append(xray_cfg)
 
     parent_dir = os.path.dirname(os.path.abspath(file_path))
@@ -2147,13 +2533,13 @@ def main() -> None:
     global active_sni_pool
     started_at = time.monotonic()
 
-    # 1. Сначала чекаем рабочие RU-сайты для Reality SNI
+    # 1. Сначала чекаем рабочие RU-сайты для SNI
     active_sni_pool = select_working_ru_sni_pool()
 
     xray_bin = find_xray_binary()
     log(f"Xray бинарник: {xray_bin or 'НЕ НАЙДЕН'}")
     log(
-        f"Активный пул SNI для Reality: {', '.join(active_sni_pool) if active_sni_pool else 'выключен'}"
+        f"Активный пул SNI: {', '.join(active_sni_pool) if active_sni_pool else 'выключен'}"
     )
 
     load_blacklist()
