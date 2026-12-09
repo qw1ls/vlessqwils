@@ -2,14 +2,13 @@ name: Auto Update VPN Configs
 
 on:
   schedule:
-    # Запуск каждые 1 час 30 минут (00:00, 01:30, 03:00, 04:30, ...)
-    - cron: "0 */3 * * *"
-    - cron: "30 1-23/3 * * *"
+    # Каждые 2 часа в :15 минут (00:15, 02:15, 04:15, ...)
+    - cron: "15 */2 * * *"
   workflow_dispatch:
 
 concurrency:
   group: auto-update-vpn-configs
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 permissions:
   contents: write
@@ -66,14 +65,14 @@ jobs:
         run: |
           python3 checker.py
 
-      - name: Commit and push updated files
+      - name: Commit and push results
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout main || git checkout -b main
           git add -A
           if ! git diff --staged --quiet; then
-            git commit -m "chore: auto-update configs ($(date -u '+%Y-%m-%d %H:%M UTC'))"
+            git commit -m "chore: auto-update configs & happ json ($(date -u '+%Y-%m-%d %H:%M UTC'))"
             git pull --rebase --autostash origin main || true
             git push origin main
           else
