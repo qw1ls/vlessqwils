@@ -38,6 +38,12 @@ GITHUB_TOKEN = os.getenv("GITHUB_TOKEN", "").strip()
 GITHUB_REPOSITORY = os.getenv("GITHUB_REPOSITORY", "").strip()
 BRANCH = os.getenv("BRANCH", "main").strip()
 
+SUB_TITLE = os.getenv("SUB_TITLE", "Pockompozop JSON t.me/qw1lsVPN").strip()
+SUB_DESC = os.getenv(
+    "SUB_DESC",
+    "t.me/qw1lsVPN | время обновления | JSON конфигурации нужны для скрытия сервера от РКН макс не работает! | SNI - рабочие РФ сайты",
+).strip()
+
 WORKING_OUTPUT = os.getenv("OUTPUT_FILE", "working_configs.txt").strip()
 SAFE_OUTPUT = os.getenv("SAFE_OUTPUT_FILE", "safe_configs.txt").strip()
 HAPP_JSON_FILE = os.getenv("HAPP_JSON_FILE", "happ_servers.json").strip()
@@ -2045,8 +2051,20 @@ def format_server_label(
     return f"{prefix}{country_display}{sni_part} | {spd:.1f} Mbps | {TAG_HANDLE}"
 
 
+def _format_updated_desc(sni_pool: list[str]) -> str:
+    now_utc = datetime.datetime.now(datetime.timezone.utc)
+    now_msk = now_utc + datetime.timedelta(hours=3)
+    time_str = f"{now_msk.strftime('%H:%M')} МСК ({now_utc.strftime('%H:%M')} UTC) {now_msk.strftime('%d.%m.%Y')}"
+    sni_list_str = ", ".join(sni_pool) if sni_pool else "gosuslugi.ru, yandex.ru, ozon.ru"
+    desc = SUB_DESC.replace("время обновления", time_str).replace("рабочие РФ сайты", sni_list_str)
+    if time_str not in desc:
+        desc = f"{desc} | {time_str}"
+    return desc
+
+
 def save_happ_country_json(
     located_items: list[tuple[float, str, str, str, bool, Optional[str]]],
+    sni_pool: list[str],
     file_path: str = HAPP_JSON_FILE,
 ) -> tuple[int, int]:
     """
@@ -2114,27 +2132,14 @@ def upload_to_github_with_retry(content: str, file_path: str) -> bool:
 
 
 def build_subscription_header(server_count: int, sni_pool: list[str], safe_mode: bool = False) -> list[str]:
-    now_utc = datetime.datetime.now(datetime.timezone.utc)
-    now_msk = now_utc + datetime.timedelta(hours=3)
-    time_msk = now_msk.strftime("%H:%M")
-    date_msk = now_msk.strftime("%d.%m.%Y")
-    time_utc = now_utc.strftime("%H:%M")
-    sni_info = f"SNI: {', '.join(sni_pool)}" if (REALITY_SNI_EXPAND and sni_pool) else ""
-
-    if safe_mode:
-        return [
-            "#profile-web-page-url: https://github.com/qw1ls/vlessqwils",
-            "#support-url: https://t.me/qw1lsVPN",
-            "#profile-update-interval: 2",
-            f"#profile-title: pockompozor SAFE · {time_msk} МСК",
-            f"#announce: t.me/qw1lsVPN | {server_count} безопасных серверов · обн.: {time_msk} МСК ({time_utc} UTC) {date_msk} | {sni_info} | {DISCLAIMER_SUFFIX}",
-        ]
+    desc_text = _format_updated_desc(sni_pool)
+    title_text = f"{SUB_TITLE} SAFE" if safe_mode else SUB_TITLE
     return [
         "#profile-web-page-url: https://github.com/qw1ls/vlessqwils",
         "#support-url: https://t.me/qw1lsVPN",
         "#profile-update-interval: 2",
-        f"#profile-title: pockompozor · {time_msk} МСК",
-        f"#announce: t.me/qw1lsVPN | {server_count} серверов · обн.: {time_msk} МСК ({time_utc} UTC) {date_msk} | white list при глушилках! | {sni_info} | {DISCLAIMER_SUFFIX}",
+        f"#profile-title: {title_text}",
+        f"#announce: {desc_text} | серверов: {server_count} | {DISCLAIMER_SUFFIX}",
     ]
 
 
@@ -2351,7 +2356,7 @@ def main() -> None:
         log("Ни один сервер не прошёл проверку — файлы не перезаписаны.")
         return
 
-    groups_cnt, nodes_cnt = save_happ_country_json(located, HAPP_JSON_FILE)
+    groups_cnt, nodes_cnt = save_happ_country_json(located, active_sni_pool, HAPP_JSON_FILE)
     log(
         f"Сохранено Happ JSON ({HAPP_JSON_FILE}): групп по странам — {groups_cnt}, "
         f"серверов (до {MAX_PER_COUNTRY} на страну) — {nodes_cnt}"
