@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import base64
+import copy
 import datetime
 import io
 import json
@@ -9,6 +10,7 @@ import re
 import shutil
 import signal
 import socket
+import ssl
 import statistics
 import subprocess
 import tempfile
@@ -45,12 +47,18 @@ SECURITY_TIMEOUT = float(os.getenv("SECURITY_TIMEOUT", "4.0"))
 MAX_SAFE_LATENCY_MS = float(os.getenv("MAX_SAFE_LATENCY_MS", "2600.0"))
 BLACKLIST_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "blacklist_local.txt")
 
-REALITY_SNI_EXPAND = os.getenv("REALITY_SNI_EXPAND", "1").strip() == "1"
-REALITY_SNI_POOL = [
+# Пул кандидатов RU-сайтов для предварительного отбора под Reality SNI
+RU_SNI_CANDIDATES = [
     d.strip()
-    for d in os.getenv("REALITY_SNI_POOL", "gosuslugi.ru,yandex.ru,ozon.ru").split(",")
+    for d in os.getenv(
+        "RU_SNI_CANDIDATES",
+        "gosuslugi.ru,yandex.ru,ozon.ru,vk.com,sberbank.ru,tbank.ru,wildberries.ru,avito.ru,rutube.ru,kinopoisk.ru,dzen.ru,mail.ru,rzd.ru,mos.ru,dns-shop.ru",
+    ).split(",")
     if d.strip()
-][:3]
+]
+REALITY_SNI_EXPAND = os.getenv("REALITY_SNI_EXPAND", "1").strip() == "1"
+REALITY_SNI_TOP_N = int(os.getenv("REALITY_SNI_TOP_N", "3"))
+RU_SNI_PROBE_TIMEOUT = float(os.getenv("RU_SNI_PROBE_TIMEOUT", "3.0"))
 REALITY_SNI_CHECK_TIMEOUT = float(os.getenv("REALITY_SNI_CHECK_TIMEOUT", "3.5"))
 
 TAG_HANDLE = "@qw1lsVPN"
@@ -169,6 +177,384 @@ SPEEDTEST_URLS = [
 ]
 BLOCKED_COUNTRIES = {"JP", "VN", "AF", "IR", "TM", "CN", "KR"}
 
+# Шаблон Xray JSON: без remnawave и без привязок к своему хосту
+XRAY_BASE_TEMPLATE: dict = {
+    "dns": {
+        "tag": "dns_inbound",
+        "hosts": {
+            "dns.google": ["8.8.8.8", "8.8.4.4"],
+            "lkfl2.nalog.ru": "213.24.64.175",
+            "lknpd.nalog.ru": "213.24.64.181",
+            "one.one.one.one": ["1.1.1.1", "1.0.0.1"],
+            "common.dot.dns.yandex.net": ["77.88.8.8", "77.88.8.1"],
+        },
+        "servers": [
+            "https://one.one.one.one/dns-query",
+            "https://dns.google/dns-query",
+            {
+                "address": "https://common.dot.dns.yandex.net/dns-query",
+                "domains": [
+                    "geosite:category-ru",
+                    "regexp:\\.ru$",
+                    "regexp:\\.su$",
+                    "regexp:\\.xn--p1ai$",
+                    "regexp:\\.xn--p1acf$",
+                    "regexp:\\.xn--p1ag$",
+                    "geosite:private",
+                ],
+            },
+        ],
+        "disableCache": False,
+        "queryStrategy": "UseIPv4",
+        "disableFallback": False,
+    },
+    "log": {"loglevel": "none"},
+    "stats": {},
+    "policy": {
+        "levels": {
+            "8": {
+                "connIdle": 300,
+                "handshake": 4,
+                "uplinkOnly": 2,
+                "downlinkOnly": 2,
+            }
+        },
+        "system": {
+            "statsOutboundUplink": True,
+            "statsOutboundDownlink": True,
+        },
+    },
+    "routing": {
+        "rules": [
+            {
+                "port": "53",
+                "type": "field",
+                "network": "udp",
+                "outboundTag": "dns-out",
+            },
+            {
+                "type": "field",
+                "domain": ["domain:one.one", "domain:dns.google"],
+                "outboundTag": "proxy",
+            },
+            {
+                "ip": ["1.1.1.1", "1.0.0.1", "8.8.8.8", "8.8.4.4"],
+                "type": "field",
+                "outboundTag": "proxy",
+            },
+            {
+                "type": "field",
+                "domain": ["domain:yandex.net"],
+                "outboundTag": "direct",
+            },
+            {
+                "ip": ["77.88.8.8", "77.88.8.1"],
+                "type": "field",
+                "outboundTag": "direct",
+            },
+            {
+                "type": "field",
+                "domain": ["domain:oneme.ru", "domain:max.ru"],
+                "outboundTag": "block",
+            },
+            {
+                "type": "field",
+                "domain": [
+                    "domain:t-bank-app.ru",
+                    "domain:tbank.ru",
+                    "domain:tinkoff.ru",
+                    "domain:sberbank.ru",
+                    "domain:vtb.ru",
+                    "domain:otpbank.ru",
+                    "domain:alfabank.ru",
+                ],
+                "outboundTag": "direct",
+            },
+            {
+                "ip": [
+                    "0.0.0.0/8",
+                    "10.0.0.0/8",
+                    "100.64.0.0/10",
+                    "127.0.0.0/8",
+                    "169.254.0.0/16",
+                    "172.16.0.0/12",
+                    "192.0.0.0/24",
+                    "192.0.2.0/24",
+                    "192.168.0.0/16",
+                    "198.18.0.0/15",
+                    "198.51.100.0/24",
+                    "203.0.113.0/24",
+                    "224.0.0.0/4",
+                    "240.0.0.0/4",
+                    "::1/128",
+                    "fc00::/7",
+                    "fe80::/10",
+                    "ff00::/8",
+                    "87.240.128.0/18",
+                    "93.186.224.0/20",
+                    "95.163.32.0/19",
+                    "185.32.248.0/22",
+                ],
+                "type": "field",
+                "outboundTag": "direct",
+            },
+            {
+                "type": "field",
+                "domain": [
+                    "domain:local",
+                    "domain:localhost",
+                    "domain:vk.ru",
+                    "domain:vkuser.net",
+                    "domain:vk-analytics.ru",
+                    "domain:vk.com",
+                    "domain:userapi.com",
+                    "domain:vkuserphoto.ru",
+                    "domain:okcdn.ru",
+                    "domain:avito.ru",
+                    "domain:uxfeedback.ru",
+                    "domain:vtb.ru",
+                    "domain:gosuslugi.ru",
+                    "domain:gov.ru",
+                    "domain:nlhfd1.icloud-content.com",
+                    "domain:hc-avto.ru",
+                    "domain:drive2.ru",
+                    "domain:ozonru.me",
+                    "domain:voskhod.ru",
+                    "domain:avito.st",
+                    "domain:yandexadexchange.net",
+                    "domain:api.oneme.ru",
+                    "domain:sdk-api.apptracer.ru",
+                    "domain:tracker-api.vk-analytics.ru",
+                    "domain:i.oneme.ru",
+                    "domain:ipv4-internet.yandex.net",
+                    "domain:iitrust.ru",
+                    "domain:2gis.com",
+                    "domain:img.hhcdn.ru",
+                    "domain:ozon.ru",
+                    "domain:ozonusercontent.com",
+                    "domain:ozone.ru",
+                    "domain:dns-shop.ru",
+                    "domain:kinopoisk.ru",
+                    "domain:yandex.com",
+                    "domain:yandex.ru",
+                    "domain:yandex.net",
+                    "domain:yandex.st",
+                    "domain:vk.me",
+                    "domain:mail.ru",
+                    "domain:paywb.com",
+                    "domain:wb.ru",
+                    "domain:wbbasket.ru",
+                    "domain:wildberries.ru",
+                    "domain:geobasket.ru",
+                    "domain:icmp0.ru",
+                    "domain:rtbcdn.ru",
+                    "domain:rutube.ru",
+                    "domain:yastatic.net",
+                    "domain:skcrtxr.com",
+                    "domain:weborama.fr",
+                    "domain:weborama-tech.ru",
+                    "domain:hh.ru",
+                    "domain:yadro.ru",
+                    "domain:vkuseraudio.ru",
+                    "domain:2gis.ru",
+                    "domain:vkusvill.ru",
+                    "domain:5ka.ru",
+                    "domain:emex.ru",
+                    "domain:megamarket.tech",
+                    "domain:lemanapro.ru",
+                    "domain:lamoda.ru",
+                    "domain:lmcdn.ru",
+                    "domain:megamarket.ru",
+                    "domain:5ka-cdn.x5static.net",
+                    "domain:x5media.ru",
+                    "domain:x5.ru",
+                    "domain:magnit.ru",
+                    "domain:chizhik.club",
+                    "domain:vkuseraudio.net",
+                    "domain:static-storage.net",
+                    "domain:naydex.net",
+                    "domain:samokat.ru",
+                    "domain:servicepipe.ru",
+                    "domain:tochka.com",
+                    "domain:gismeteo.ru",
+                    "domain:gismeteo.st",
+                    "domain:auto.ru",
+                    "domain:bmwclub.ru",
+                    "domain:cdn-tinkoff.ru",
+                    "domain:alfabank.ru",
+                    "domain:nspk.ru",
+                    "domain:tinkoffinsurance.ru",
+                    "domain:detmir.ru",
+                    "domain:elpts.ru",
+                    "domain:ok.ru",
+                    "domain:kdl.ru",
+                    "domain:ostrovok.ru",
+                    "domain:fastrovok.net",
+                    "domain:edna.ru",
+                    "domain:aeroflot.ru",
+                    "domain:online-express.ru",
+                    "domain:r-express.ru",
+                    "domain:rzd.ru",
+                    "domain:flypobeda.ru",
+                    "domain:pushkinmuseum.art",
+                    "domain:mxat.ru",
+                    "domain:drom.ru",
+                    "domain:flavii.ru",
+                    "domain:tevas.team",
+                    "domain:lecar.ru",
+                    "domain:vseinstrumenti.ru",
+                    "domain:servicepipe.tech",
+                    "domain:krraero.ru",
+                    "domain:rostics.ru",
+                    "domain:citydrive.ru",
+                    "domain:kuper.ru",
+                    "domain:farpost.ru",
+                    "domain:amediateka.ru",
+                    "domain:tutu.ru",
+                    "domain:opti-24.ru",
+                    "domain:dom.ru",
+                    "domain:cdek.ru",
+                    "domain:tinkoff.ru",
+                    "domain:t-static.ru",
+                    "domain:tencent.mm",
+                    "domain:dixy.ru",
+                    "domain:yandex-net.ru",
+                    "domain:xn--80ajghhoc2aj1c8b.xn--p1ai",
+                    "domain:serving-sys.ru",
+                    "domain:dzen.ru",
+                    "domain:imgsmail.ru",
+                    "domain:nalog.ru",
+                    "domain:sputnik.ru",
+                    "domain:mosenergosbyt.ru",
+                    "domain:spb.ru",
+                    "domain:mos.ru",
+                    "domain:mcs-school.ru",
+                    "domain:mts.ru",
+                    "domain:ivi.ru",
+                    "domain:av.ru",
+                    "domain:pochta.ru",
+                    "domain:leknsk.ru",
+                    "domain:avtodor-tr.ru",
+                    "domain:avto.ru",
+                    "domain:trudvsem.ru",
+                    "domain:rambler.ru",
+                    "domain:sbrf.ru",
+                    "domain:efin.ru",
+                    "domain:wheely.mobi",
+                    "domain:wheely.app",
+                    "domain:rdgw.fiverok.ru",
+                    "domain:oneme.ru",
+                    "domain:trace-flow.ru",
+                    "domain:adriver.ru",
+                    "domain:rustore.ru",
+                    "domain:dbankcloud.ru",
+                    "domain:ya.ru",
+                    "domain:max.ru",
+                    "domain:bk6bba-resources.ru",
+                    "domain:glopro.ru",
+                    "domain:rn-card.ru",
+                    "domain:licard.com",
+                    "domain:mvideo.ru",
+                    "domain:photo.auto.ru",
+                    "domain:genotek.ru",
+                    "domain:click.ru",
+                    "domain:gu-st.ru",
+                    "domain:sberazs.ru",
+                    "domain:webim.ru",
+                    "domain:trbcdn.net",
+                    "domain:otpbank.ru",
+                ],
+                "outboundTag": "direct",
+            },
+            {
+                "ip": ["185.73.194.0/24", "185.73.195.0/24"],
+                "type": "field",
+                "outboundTag": "direct",
+            },
+            {
+                "type": "field",
+                "protocol": ["bittorrent"],
+                "outboundTag": "direct",
+            },
+            {
+                "port": "22",
+                "type": "field",
+                "outboundTag": "direct",
+            },
+            {
+                "type": "field",
+                "domain": [
+                    "avito.st",
+                    "geosite:category-ru",
+                    "regexp:.*\\.ru$",
+                    "regexp:.*\\.xn--p1ai$",
+                    "regexp:.*\\.xn--p1acf$",
+                    "regexp:.*\\.xn--p1ag$",
+                ],
+                "outboundTag": "direct",
+            },
+            {
+                "ip": ["geoip:private"],
+                "type": "field",
+                "outboundTag": "direct",
+            },
+            {
+                "type": "field",
+                "domain": ["geosite:private"],
+                "outboundTag": "direct",
+            },
+            {
+                "ip": ["geoip:ru"],
+                "type": "field",
+                "outboundTag": "direct",
+            },
+        ],
+        "domainMatcher": "hybrid",
+        "domainStrategy": "IPIfNonMatch",
+    },
+    "inbounds": [
+        {
+            "tag": "socks",
+            "port": 10808,
+            "listen": "127.0.0.1",
+            "protocol": "socks",
+            "settings": {"udp": True, "auth": "noauth"},
+            "sniffing": {
+                "enabled": True,
+                "routeOnly": False,
+                "destOverride": ["http", "tls", "quic"],
+            },
+        },
+        {
+            "tag": "http",
+            "port": 10809,
+            "listen": "127.0.0.1",
+            "protocol": "http",
+            "settings": {"allowTransparent": False},
+            "sniffing": {
+                "enabled": True,
+                "routeOnly": False,
+                "destOverride": ["http", "tls", "quic"],
+            },
+        },
+    ],
+    "outbounds": [
+        {
+            "tag": "direct",
+            "protocol": "freedom",
+            "settings": {"domainStrategy": "UseIPv4"},
+        },
+        {
+            "tag": "block",
+            "protocol": "blackhole",
+        },
+        {
+            "tag": "dns-out",
+            "protocol": "dns",
+        },
+    ],
+}
+
 blacklist_dict: dict[tuple[str, int], int] = {}
 blacklist_lock = Lock()
 country_cache: dict[str, tuple[str, str]] = {}
@@ -177,6 +563,7 @@ dns_cache: dict[str, Optional[str]] = {}
 diag_lock = Lock()
 diag_shown = 0
 xray_bin_cache: Optional[str] = None
+active_sni_pool: list[str] = []
 
 _session = requests.Session()
 _session.headers.update(
@@ -202,6 +589,71 @@ def log_diag(msg: str) -> None:
         if diag_shown < 12:
             diag_shown += 1
             log(f"[DIAG] {msg}")
+
+
+def probe_single_ru_sni(domain: str, timeout: float = RU_SNI_PROBE_TIMEOUT) -> Optional[tuple[str, float]]:
+    clean_domain = domain.strip().lower().lstrip(".")
+    if not clean_domain:
+        return None
+    try:
+        ctx = ssl.create_default_context()
+        ctx.minimum_version = ssl.TLSVersion.TLSv1_3
+        ctx.set_alpn_protocols(["h2", "http/1.1"])
+
+        t0 = time.perf_counter()
+        with socket.create_connection((clean_domain, 443), timeout=timeout) as raw_sock:
+            with ctx.wrap_socket(raw_sock, server_hostname=clean_domain) as tls_sock:
+                if tls_sock.version() != "TLSv1.3":
+                    return None
+                alpn = tls_sock.selected_alpn_protocol()
+                if alpn not in ("h2", "http/1.1"):
+                    return None
+        tls_ms = (time.perf_counter() - t0) * 1000.0
+
+        resp = requests.head(
+            f"https://{clean_domain}/",
+            timeout=timeout,
+            allow_redirects=True,
+            headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/124.0.0.0"},
+        )
+        final_low = (resp.url or "").lower()
+        if any(bad in final_low for bad in ("zapret", "blocked", "censored", "rkn", "captive")):
+            return None
+        if resp.status_code >= 500:
+            return None
+
+        return clean_domain, round(tls_ms, 1)
+    except Exception:
+        return None
+
+
+def select_working_ru_sni_pool() -> list[str]:
+    if not REALITY_SNI_EXPAND or not RU_SNI_CANDIDATES:
+        return []
+
+    log(f"Предварительная проверка {len(RU_SNI_CANDIDATES)} RU-сайтов для Reality SNI (TLS 1.3 + H2)...")
+    working: list[tuple[str, float]] = []
+    with ThreadPoolExecutor(max_workers=min(12, len(RU_SNI_CANDIDATES))) as ex:
+        fut_map = {ex.submit(probe_single_ru_sni, d): d for d in RU_SNI_CANDIDATES}
+        for fut in as_completed(fut_map):
+            try:
+                res = fut.result()
+            except Exception:
+                res = None
+            if res:
+                working.append(res)
+
+    working.sort(key=lambda x: x[1])
+    for dom, ms in working:
+        log(f"  [SNI OK] {dom} -> TLS 1.3 за {ms:.1f} мс")
+
+    selected = [dom for dom, _ in working[:REALITY_SNI_TOP_N]]
+    if not selected:
+        selected = RU_SNI_CANDIDATES[:REALITY_SNI_TOP_N]
+        log(f"Не удалось подтвердить TLS 1.3 ни у одного кандидата, берём запасной пул: {', '.join(selected)}")
+    else:
+        log(f"Отобраны лучшие RU-сайты для SNI ({len(selected)} шт.): {', '.join(selected)}")
+    return selected
 
 
 def find_xray_binary() -> Optional[str]:
@@ -742,7 +1194,7 @@ def parse_trojan_to_outbound(line: str, tag: str) -> Optional[dict]:
     }
 
 
-def _line_to_outbound(line: str, tag: str = "test") -> Optional[dict]:
+def _line_to_outbound(line: str, tag: str = "proxy") -> Optional[dict]:
     cleaned = clean_config_line(line)
     try:
         if cleaned.startswith("vless://"):
@@ -754,6 +1206,15 @@ def _line_to_outbound(line: str, tag: str = "test") -> Optional[dict]:
     except Exception:
         pass
     return None
+
+
+def build_full_xray_config(outbound: dict, remarks: str) -> dict:
+    cfg = copy.deepcopy(XRAY_BASE_TEMPLATE)
+    cfg["remarks"] = remarks
+    proxy_out = copy.deepcopy(outbound)
+    proxy_out["tag"] = "proxy"
+    cfg["outbounds"] = [proxy_out] + cfg["outbounds"]
+    return cfg
 
 
 def tcp_ping(host: str, port: int, timeout_s: Optional[float] = None) -> Optional[float]:
@@ -1001,17 +1462,18 @@ def _verify_reality_sni_variant(variant_line: str) -> bool:
 
 def expand_reality_with_sni_pool(
     located_items: list[tuple[float, str, str, str, bool]],
+    sni_pool: list[str],
     started_at: float,
 ) -> list[tuple[float, str, str, str, bool, Optional[str]]]:
     base_list = [(spd, c_name, c_code, line, is_w, None) for spd, c_name, c_code, line, is_w in located_items]
-    if not REALITY_SNI_EXPAND or not REALITY_SNI_POOL:
+    if not REALITY_SNI_EXPAND or not sni_pool:
         return base_list
 
     candidate_variants: list[tuple[float, str, str, str, bool, str]] = []
     for spd, c_name, c_code, line, is_w in located_items:
         if not is_vless_reality(line):
             continue
-        for sni in REALITY_SNI_POOL:
+        for sni in sni_pool:
             var_line = replace_reality_sni(line, sni)
             if var_line and var_line != clean_config_line(line):
                 candidate_variants.append((spd, c_name, c_code, var_line, is_w, sni))
@@ -1583,12 +2045,9 @@ def format_server_label(
     return f"{prefix}{country_display}{sni_part} | {spd:.1f} Mbps | {TAG_HANDLE}"
 
 
-def _build_happ_xray_outbound(line: str, tag: str = "proxy") -> Optional[dict]:
-    return _line_to_outbound(line, tag=tag)
-
-
 def save_happ_country_json(
     located_items: list[tuple[float, str, str, str, bool, Optional[str]]],
+    sni_pool: list[str],
     file_path: str = HAPP_JSON_FILE,
 ) -> tuple[int, int]:
     by_country: dict[str, list[tuple[float, str, str, str, bool, Optional[str]]]] = {}
@@ -1610,43 +2069,19 @@ def save_happ_country_json(
 
         nodes_payload: list[dict] = []
         for idx, (spd, c_name, c_code, line, is_w, sni_tag) in enumerate(items, 1):
-            outbound = _build_happ_xray_outbound(line, tag="proxy")
+            outbound = _line_to_outbound(line, tag="proxy")
             if not outbound:
                 continue
             sni_suffix = f" | SNI: {sni_tag}" if sni_tag else ""
             node_title = f"{flag} {country_lower} #{idx:02d}{sni_suffix} | {spd:.1f} Mbps | {TAG_HANDLE}"
-            xray_cfg = {
-                "remarks": node_title,
-                "ps": node_title,
-                "log": {"loglevel": "warning"},
-                "inbounds": [
-                    {
-                        "tag": "socks-in",
-                        "port": 10808,
-                        "listen": "127.0.0.1",
-                        "protocol": "socks",
-                        "settings": {"udp": True},
-                    },
-                    {
-                        "tag": "http-in",
-                        "port": 10809,
-                        "listen": "127.0.0.1",
-                        "protocol": "http",
-                    },
-                ],
-                "outbounds": [
-                    outbound,
-                    {"tag": "direct", "protocol": "freedom"},
-                    {"tag": "block", "protocol": "blackhole"},
-                ],
-            }
+            xray_cfg = build_full_xray_config(outbound, node_title)
             node_entry = {
                 "name": node_title,
                 "group": group_title,
                 "country": c_name,
                 "country_code": c_code,
                 "sni": sni_tag,
-                "sni_pool": REALITY_SNI_POOL if sni_tag else [],
+                "sni_pool": sni_pool if sni_tag else [],
                 "speed_mbps": spd,
                 "white_list": is_w,
                 "uri": rename_config_with_label(line, node_title),
@@ -1674,7 +2109,7 @@ def save_happ_country_json(
         "format": "happ-xray-bundle",
         "updated_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
         "max_per_country": MAX_PER_COUNTRY,
-        "reality_sni_pool": REALITY_SNI_POOL,
+        "reality_sni_pool": sni_pool,
         "groups_count": len(groups),
         "total_nodes": len(all_profiles),
         "groups": groups,
@@ -1711,11 +2146,11 @@ def upload_to_github_with_retry(content: str, file_path: str) -> bool:
     return False
 
 
-def build_subscription_header(server_count: int, safe_mode: bool = False) -> list[str]:
+def build_subscription_header(server_count: int, sni_pool: list[str], safe_mode: bool = False) -> list[str]:
     now_utc = datetime.datetime.now(datetime.timezone.utc)
     time_str = now_utc.strftime("%H:%M")
     date_str = now_utc.strftime("%d.%m.%Y")
-    sni_info = f"SNI: {', '.join(REALITY_SNI_POOL)}" if (REALITY_SNI_EXPAND and REALITY_SNI_POOL) else ""
+    sni_info = f"SNI: {', '.join(sni_pool)}" if (REALITY_SNI_EXPAND and sni_pool) else ""
     if safe_mode:
         return [
             "#profile-web-page-url: https://github.com/qw1ls/vlessqwils",
@@ -1732,11 +2167,16 @@ def build_subscription_header(server_count: int, safe_mode: bool = False) -> lis
 
 
 def main() -> None:
+    global active_sni_pool
     started_at = time.monotonic()
+
+    # 1. Сначала чекаем рабочие RU-сайты для Reality SNI
+    active_sni_pool = select_working_ru_sni_pool()
+
     xray_bin = find_xray_binary()
     log(f"Xray бинарник: {xray_bin or 'НЕ НАЙДЕН'}")
     log(
-        f"Пул SNI для Reality: {', '.join(REALITY_SNI_POOL) if (REALITY_SNI_EXPAND and REALITY_SNI_POOL) else 'выключен'}"
+        f"Активный пул SNI для Reality: {', '.join(active_sni_pool) if active_sni_pool else 'выключен'}"
     )
 
     load_blacklist()
@@ -1897,7 +2337,7 @@ def main() -> None:
         fut_map = {
             ex.submit(detect_exit_location, line): (line, spd, is_w)
             for line, spd, is_w in checked
-            if spd >= MIN_SPEED_MBPS and time_left(started_at)
+            if time_left(started_at)
         }
         for fut in as_completed(fut_map):
             line, spd, is_w = fut_map[fut]
@@ -1911,9 +2351,9 @@ def main() -> None:
             c_code = (country_code or "").strip().upper()
             located_base.append((spd, c_name, c_code, line, is_w))
 
-    located = expand_reality_with_sni_pool(located_base, started_at)
+    located = expand_reality_with_sni_pool(located_base, active_sni_pool, started_at)
     reality_variants_cnt = sum(1 for item in located if item[5])
-    log(f"Доп. вариантов vless+reality с SNI из пула: {reality_variants_cnt}")
+    log(f"Доп. вариантов vless+reality с SNI из проверенного пула: {reality_variants_cnt}")
 
     regular_located = [x for x in located if not x[4]]
     white_located = [x for x in located if x[4]]
@@ -1937,16 +2377,16 @@ def main() -> None:
         final_configs.append(rename_config_with_label(line, label))
 
     if not final_configs:
-        log(f"Ни один сервер не прошёл порог >= {MIN_SPEED_MBPS} Mbps — файл не перезаписан.")
+        log("Ни один сервер не прошёл проверку — файл не перезаписан.")
         return
 
-    groups_cnt, nodes_cnt = save_happ_country_json(located, HAPP_JSON_FILE)
+    groups_cnt, nodes_cnt = save_happ_country_json(located, active_sni_pool, HAPP_JSON_FILE)
     log(
         f"Сохранено Happ JSON ({HAPP_JSON_FILE}): групп по странам — {groups_cnt}, "
         f"нод (до {MAX_PER_COUNTRY} на страну) — {nodes_cnt}"
     )
 
-    headers = build_subscription_header(len(final_configs), safe_mode=False)
+    headers = build_subscription_header(len(final_configs), active_sni_pool, safe_mode=False)
     plain_text = "\n".join(headers + final_configs) + "\n"
     with open(WORKING_OUTPUT, "w", encoding="utf-8") as f:
         f.write(plain_text)
@@ -1994,7 +2434,7 @@ def main() -> None:
         safe_configs.append(rename_config_with_label(line, label))
 
     if safe_configs:
-        safe_headers = build_subscription_header(len(safe_configs), safe_mode=True)
+        safe_headers = build_subscription_header(len(safe_configs), active_sni_pool, safe_mode=True)
         safe_text = "\n".join(safe_headers + safe_configs) + "\n"
         with open(SAFE_OUTPUT, "w", encoding="utf-8") as f:
             f.write(safe_text)
