@@ -47,7 +47,7 @@ SECURITY_TIMEOUT = float(os.getenv("SECURITY_TIMEOUT", "4.0"))
 MAX_SAFE_LATENCY_MS = float(os.getenv("MAX_SAFE_LATENCY_MS", "2600.0"))
 BLACKLIST_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "blacklist_local.txt")
 
-# Пул кандидатов RU-сайтов для предварительного отбора под Reality SNI
+# 1. Кандидаты RU-сайтов для предварительной проверки под Reality SNI
 RU_SNI_CANDIDATES = [
     d.strip()
     for d in os.getenv(
@@ -177,7 +177,7 @@ SPEEDTEST_URLS = [
 ]
 BLOCKED_COUNTRIES = {"JP", "VN", "AF", "IR", "TM", "CN", "KR"}
 
-# Шаблон Xray JSON: без remnawave и без привязок к своему хосту
+# Шаблон Xray JSON для каждого сервера (без remnawave и без привязок к своему хосту)
 XRAY_BASE_TEMPLATE: dict = {
     "dns": {
         "tag": "dns_inbound",
@@ -2047,79 +2047,46 @@ def format_server_label(
 
 def save_happ_country_json(
     located_items: list[tuple[float, str, str, str, bool, Optional[str]]],
-    sni_pool: list[str],
     file_path: str = HAPP_JSON_FILE,
 ) -> tuple[int, int]:
+    """
+    Сохраняет JSON в виде массива готовых Xray-конфигов (по одному на каждый сервер),
+    чтобы Happ читал каждую ноду как отдельный сервер с её названием и настройками.
+    """
     by_country: dict[str, list[tuple[float, str, str, str, bool, Optional[str]]]] = {}
     for spd, country_name, country_code, line, is_w, sni_tag in located_items:
         key = country_name.strip() or "Unknown"
         by_country.setdefault(key, []).append((spd, key, country_code, line, is_w, sni_tag))
 
-    groups: list[dict] = []
-    all_profiles: list[dict] = []
+    xray_profiles: list[dict] = []
+    groups_count = 0
 
     for country_name in sorted(by_country.keys(), key=lambda s: (-len(by_country[s]), s.lower())):
         items = sorted(by_country[country_name], key=lambda x: x[0], reverse=True)[:MAX_PER_COUNTRY]
         if not items:
             continue
-        node_count = len(items)
+        groups_count += 1
         country_lower = country_name.lower()
-        group_title = f"{country_lower} | {node_count} нод | {TAG_HANDLE}"
         flag = country_code_to_flag(items[0][2])
 
-        nodes_payload: list[dict] = []
         for idx, (spd, c_name, c_code, line, is_w, sni_tag) in enumerate(items, 1):
             outbound = _line_to_outbound(line, tag="proxy")
             if not outbound:
                 continue
+            wl_tag = " | white list" if is_w else ""
             sni_suffix = f" | SNI: {sni_tag}" if sni_tag else ""
-            node_title = f"{flag} {country_lower} #{idx:02d}{sni_suffix} | {spd:.1f} Mbps | {TAG_HANDLE}"
+            node_title = f"{flag} {country_lower} #{idx:02d}{wl_tag}{sni_suffix} | {spd:.1f} Mbps | {TAG_HANDLE}"
             xray_cfg = build_full_xray_config(outbound, node_title)
-            node_entry = {
-                "name": node_title,
-                "group": group_title,
-                "country": c_name,
-                "country_code": c_code,
-                "sni": sni_tag,
-                "sni_pool": sni_pool if sni_tag else [],
-                "speed_mbps": spd,
-                "white_list": is_w,
-                "uri": rename_config_with_label(line, node_title),
-                "xray": xray_cfg,
-            }
-            nodes_payload.append(node_entry)
-            all_profiles.append(node_entry)
-
-        if nodes_payload:
-            groups.append(
-                {
-                    "name": group_title,
-                    "country": country_name,
-                    "flag": flag,
-                    "nodes_count": len(nodes_payload),
-                    "nodes": nodes_payload,
-                }
-            )
+            xray_profiles.append(xray_cfg)
 
     parent_dir = os.path.dirname(os.path.abspath(file_path))
     if parent_dir:
         os.makedirs(parent_dir, exist_ok=True)
 
-    payload = {
-        "format": "happ-xray-bundle",
-        "updated_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-        "max_per_country": MAX_PER_COUNTRY,
-        "reality_sni_pool": sni_pool,
-        "groups_count": len(groups),
-        "total_nodes": len(all_profiles),
-        "groups": groups,
-        "profiles": all_profiles,
-    }
-
     with open(file_path, "w", encoding="utf-8") as f:
-        json.dump(payload, f, ensure_ascii=False, indent=2)
+        json.dump(xray_profiles, f, ensure_ascii=False, indent=2)
 
-    return len(groups), len(all_profiles)
+    return groups_count, len(xray_profiles)
 
 
 def upload_to_github_with_retry(content: str, file_path: str) -> bool:
@@ -2148,21 +2115,26 @@ def upload_to_github_with_retry(content: str, file_path: str) -> bool:
 
 def build_subscription_header(server_count: int, sni_pool: list[str], safe_mode: bool = False) -> list[str]:
     now_utc = datetime.datetime.now(datetime.timezone.utc)
-    time_str = now_utc.strftime("%H:%M")
-    date_str = now_utc.strftime("%d.%m.%Y")
+    now_msk = now_utc + datetime.timedelta(hours=3)
+    time_msk = now_msk.strftime("%H:%M")
+    date_msk = now_msk.strftime("%d.%m.%Y")
+    time_utc = now_utc.strftime("%H:%M")
     sni_info = f"SNI: {', '.join(sni_pool)}" if (REALITY_SNI_EXPAND and sni_pool) else ""
+
     if safe_mode:
         return [
             "#profile-web-page-url: https://github.com/qw1ls/vlessqwils",
             "#support-url: https://t.me/qw1lsVPN",
-            "#profile-title: pockompozor SAFE t.me/qw1lsVPN",
-            f"#announce: t.me/qw1lsVPN | {server_count} - безопасных серверов · последнее обновление: {time_str} {date_str} | {sni_info} | {DISCLAIMER_SUFFIX}",
+            "#profile-update-interval: 2",
+            f"#profile-title: pockompozor SAFE · {time_msk} МСК",
+            f"#announce: t.me/qw1lsVPN | {server_count} безопасных серверов · обн.: {time_msk} МСК ({time_utc} UTC) {date_msk} | {sni_info} | {DISCLAIMER_SUFFIX}",
         ]
     return [
         "#profile-web-page-url: https://github.com/qw1ls/vlessqwils",
         "#support-url: https://t.me/qw1lsVPN",
-        "#profile-title: pockompozor t.me/qw1lsVPN",
-        f"#announce: t.me/qw1lsVPN | {server_count} - серверов · последнее обновление: {time_str} {date_str} | white list при глушилках! | {sni_info} | {DISCLAIMER_SUFFIX}",
+        "#profile-update-interval: 2",
+        f"#profile-title: pockompozor · {time_msk} МСК",
+        f"#announce: t.me/qw1lsVPN | {server_count} серверов · обн.: {time_msk} МСК ({time_utc} UTC) {date_msk} | white list при глушилках! | {sni_info} | {DISCLAIMER_SUFFIX}",
     ]
 
 
@@ -2233,7 +2205,7 @@ def main() -> None:
                 log(f"  шаг 2 (xray+скорость): {done}/{len(alive)}, прошло: {len(measured)}")
 
     if not measured:
-        log("Рабочих серверов не найдено после шага 2 — оставляем текущий working_configs.txt без перезаписи.")
+        log("Рабочих серверов не найдено после шага 2 — оставляем текущие файлы без перезаписи.")
         save_blacklist()
         return
 
@@ -2264,7 +2236,7 @@ def main() -> None:
 
     if not checked_apps:
         save_blacklist()
-        log("Ни один сервер не прошёл шаг 3 — файл не перезаписан.")
+        log("Ни один сервер не прошёл шаг 3 — файлы не перезаписаны.")
         return
 
     if not time_left(started_at):
@@ -2296,7 +2268,7 @@ def main() -> None:
 
     if not checked_tspu:
         save_blacklist()
-        log("Ни один сервер не прошёл шаг 4 — файл не перезаписан.")
+        log("Ни один сервер не прошёл шаг 4 — файлы не перезаписаны.")
         return
 
     if not time_left(started_at):
@@ -2329,7 +2301,7 @@ def main() -> None:
     save_blacklist()
 
     if not checked:
-        log("Ни один сервер не прошёл шаг 5 — файл не перезаписан.")
+        log("Ни один сервер не прошёл шаг 5 — файлы не перезаписаны.")
         return
 
     located_base: list[tuple[float, str, str, str, bool]] = []
@@ -2369,7 +2341,6 @@ def main() -> None:
         label = format_server_label(idx, spd, country_display, is_white=False, is_safe=False, sni_tag=sni_tag)
         final_configs.append(rename_config_with_label(line, label))
 
-    # Белые списки — одним блоком в самом конце подписки
     for spd, c_name, c_code, line, _, sni_tag in white_located:
         flag = country_code_to_flag(c_code)
         country_display = f"{flag} {c_name}".strip()
@@ -2377,13 +2348,13 @@ def main() -> None:
         final_configs.append(rename_config_with_label(line, label))
 
     if not final_configs:
-        log("Ни один сервер не прошёл проверку — файл не перезаписан.")
+        log("Ни один сервер не прошёл проверку — файлы не перезаписаны.")
         return
 
-    groups_cnt, nodes_cnt = save_happ_country_json(located, active_sni_pool, HAPP_JSON_FILE)
+    groups_cnt, nodes_cnt = save_happ_country_json(located, HAPP_JSON_FILE)
     log(
         f"Сохранено Happ JSON ({HAPP_JSON_FILE}): групп по странам — {groups_cnt}, "
-        f"нод (до {MAX_PER_COUNTRY} на страну) — {nodes_cnt}"
+        f"серверов (до {MAX_PER_COUNTRY} на страну) — {nodes_cnt}"
     )
 
     headers = build_subscription_header(len(final_configs), active_sni_pool, safe_mode=False)
