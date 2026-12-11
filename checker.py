@@ -16,6 +16,7 @@ import subprocess
 import tempfile
 import time
 import urllib.parse
+import uuid
 import zipfile
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from threading import Lock
@@ -47,6 +48,7 @@ SUB_DESC = os.getenv(
 WORKING_OUTPUT = os.getenv("OUTPUT_FILE", "working_configs.txt").strip()
 SAFE_OUTPUT = os.getenv("SAFE_OUTPUT_FILE", "safe_configs.txt").strip()
 HAPP_JSON_FILE = os.getenv("HAPP_JSON_FILE", "happ_servers.json").strip()
+SAFE_JSON_FILE = os.getenv("SAFE_JSON_FILE", "safe_servers.json").strip()
 MAX_PER_COUNTRY = int(os.getenv("MAX_PER_COUNTRY", "20"))
 SECURITY_WORKERS = int(os.getenv("SECURITY_WORKERS", "14"))
 SECURITY_TIMEOUT = float(os.getenv("SECURITY_TIMEOUT", "4.0"))
@@ -766,6 +768,27 @@ def log_diag(msg: str) -> None:
             log(f"[DIAG] {msg}")
 
 
+def _is_valid_uuid(val: str) -> bool:
+    if not val or not isinstance(val, str):
+        return False
+    try:
+        u = uuid.UUID(val.strip())
+        return str(u) == val.strip().lower()
+    except (ValueError, AttributeError):
+        return False
+
+
+def _is_valid_domain(val: str) -> bool:
+    if not val or not isinstance(val, str):
+        return False
+    d = val.strip().lower().lstrip(".")
+    if len(d) < 4 or len(d) > 253 or "." not in d:
+        return False
+    if re.search(r"[\s/\\:?#@!$&*()+=\[\]{}|<>\"']", d):
+        return False
+    return True
+
+
 def probe_single_ru_sni(domain: str, timeout: float = RU_SNI_PROBE_TIMEOUT) -> Optional[tuple[str, float]]:
     clean_domain = domain.strip().lower().lstrip(".")
     if not clean_domain:
@@ -1077,6 +1100,45 @@ def extract_host_port(line: str) -> Optional[tuple[str, int]]:
             if not _valid_port(port):
                 return None
             return add.lower(), port
+    except Exception:
+        pass
+    return None
+
+
+def extract_address_port_id(line: str) -> Optional[tuple[str, int, str]]:
+    """
+    Возвращает нормализованную связку (address, port, id) для проверки дублей и валидности узла.
+    """
+    cleaned = clean_config_line(line)
+    if not cleaned or len(cleaned) > 8192:
+        return None
+    try:
+        p = urllib.parse.urlparse(cleaned)
+        if p.scheme in ("vless", "trojan"):
+            host = (p.hostname or "").strip().strip("[]").lower()
+            port = int(p.port or 443)
+            ident = urllib.parse.unquote(p.username or "").strip()
+            if not host or not _valid_port(port) or not ident:
+                return None
+            if p.scheme == "vless" and not _is_valid_uuid(ident):
+                return None
+            if p.scheme == "trojan" and len(ident) < 6:
+                return None
+            return host, port, ident
+        if p.scheme == "vmess":
+            b64 = cleaned[8:]
+            if not b64:
+                return None
+            b64 += "=" * (-len(b64) % 4)
+            data = json.loads(base64.b64decode(b64).decode("utf-8", errors="ignore"))
+            if not isinstance(data, dict):
+                return None
+            host = str(data.get("add", "")).strip().strip("[]").lower()
+            port = int(data.get("port", 443))
+            ident = str(data.get("id", "")).strip()
+            if not host or not _valid_port(port) or not _is_valid_uuid(ident):
+                return None
+            return host, port, ident
     except Exception:
         pass
     return None
@@ -1407,6 +1469,7 @@ def build_mobile_whitelist_xray_config(
     outbound: dict,
     remarks: str,
     sni_pool: list[str],
+    strict_tls: bool = False,
 ) -> dict:
     """
     Собирает полный Xray-конфиг для white list сервера по мобильному LTE/5G профилю
@@ -1420,7 +1483,6 @@ def build_mobile_whitelist_xray_config(
     port = hp[1] if hp else 443
     active_sni = _extract_server_sni_and_host(line, outbound, sni_pool)
 
-    # Извлекаем учётные данные из исходного outbound (если vless/vmess/trojan)
     proto = outbound.get("protocol", "vless")
     vnext = (outbound.get("settings") or {}).get("vnext") or []
     servers_list = (outbound.get("settings") or {}).get("servers") or []
@@ -1490,7 +1552,6 @@ def build_mobile_whitelist_xray_config(
         mobile_outbound = copy.deepcopy(outbound)
         mobile_outbound["tag"] = "proxy"
 
-    # Сохраняем исходный path, если он был задан в конфиге, иначе /library/digest/
     orig_stream = outbound.get("streamSettings") or {}
     orig_net = orig_stream.get("network")
     orig_path = "/library/digest/"
@@ -1505,66 +1566,91 @@ def build_mobile_whitelist_xray_config(
     if not orig_path.startswith("/"):
         orig_path = "/" + orig_path
 
-    mobile_outbound["streamSettings"] = {
-        "network": "xhttp",
-        "security": "tls",
-        "tlsSettings": {
-            "serverName": active_sni,
-            "alpn": ["h2", "http/1.1"],
-            "fingerprint": "firefox",
-            "publicKey": "",
-            "shortId": "",
-            "show": False,
-            "spiderX": "",
-            "allowInsecure": False,
-        },
-        "xhttpSettings": {
-            "mode": "packet-up",
-            "host": active_sni,
-            "path": orig_path,
-            "scMaxConcurrentPosts": 10,
-            "scMaxEachPostBytes": 1000000,
-            "scMinPostsIntervalMs": 30,
-            "extra": {
-                "headers": {
-                    "Accept": "application/octet-stream,*/*;q=0.8",
-                    "Accept-Language": "ru,en;q=0.8",
-                    "Cache-Control": "no-store,no-cache",
-                    "Origin": f"https://{active_sni}",
-                    "Referer": f"https://{active_sni}/notes/",
-                    "Sec-Fetch-Dest": "empty",
-                    "Sec-Fetch-Mode": "cors",
-                    "Sec-Fetch-Site": "same-origin",
-                    "User-Agent": (
-                        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-                        "AppleWebKit/537.36 (KHTML, like Gecko) "
-                        "Chrome/131.0.0.0 Safari/537.36"
-                    ),
-                },
-                "scMaxBufferedPosts": 100,
-                "scMaxEachPostBytes": "1536-1536",
-                "scMinPostsIntervalMs": "60-75",
-                "scStreamUpServerSecs": "75-210",
-                "seqKey": "part",
-                "seqPlacement": "query",
-                "sessionIDKey": "sid",
-                "sessionIDLength": "26-30",
-                "sessionIDPlacement": "query",
-                "sessionIDTable": "abcdefghijkmnpqrstuvwxyz23456789",
-                "sessionKey": "sid",
-                "sessionPlacement": "query",
-                "uplinkChunkSize": "2048-2048",
-                "uplinkDataKey": "x_data",
-                "uplinkDataPlacement": "cookie",
-                "uplinkHTTPMethod": "GET",
-                "xPaddingBytes": "128-256",
-                "xPaddingHeader": "X-Padding",
-                "xPaddingKey": "x_padding",
-                "xPaddingObfsMode": True,
-                "xPaddingPlacement": "cookie",
+    orig_sec = orig_stream.get("security")
+    if strict_tls and orig_sec == "reality":
+        r_cfg = orig_stream.get("realitySettings") or {}
+        r_sni = r_cfg.get("serverName") or active_sni
+        mobile_outbound["streamSettings"] = {
+            "network": "xhttp",
+            "security": "reality",
+            "realitySettings": {
+                "serverName": r_sni,
+                "fingerprint": r_cfg.get("fingerprint") or "firefox",
+                "publicKey": r_cfg.get("publicKey") or "",
+                "shortId": r_cfg.get("shortId") or "",
+                "spiderX": r_cfg.get("spiderX") or "",
             },
-        },
-    }
+            "xhttpSettings": {
+                "mode": "packet-up",
+                "host": r_sni,
+                "path": orig_path,
+                "scMaxConcurrentPosts": 10,
+                "scMaxEachPostBytes": 1000000,
+                "scMinPostsIntervalMs": 30,
+            },
+        }
+    else:
+        mobile_outbound["streamSettings"] = {
+            "network": "xhttp",
+            "security": "tls",
+            "tlsSettings": {
+                "serverName": active_sni,
+                "alpn": ["h2", "http/1.1"],
+                "fingerprint": "firefox",
+                "publicKey": "",
+                "shortId": "",
+                "show": False,
+                "spiderX": "",
+                "allowInsecure": False,
+            },
+            "xhttpSettings": {
+                "mode": "packet-up",
+                "host": active_sni,
+                "path": orig_path,
+                "scMaxConcurrentPosts": 10,
+                "scMaxEachPostBytes": 1000000,
+                "scMinPostsIntervalMs": 30,
+                "extra": {
+                    "headers": {
+                        "Accept": "application/octet-stream,*/*;q=0.8",
+                        "Accept-Language": "ru,en;q=0.8",
+                        "Cache-Control": "no-store,no-cache",
+                        "Origin": f"https://{active_sni}",
+                        "Referer": f"https://{active_sni}/notes/",
+                        "Sec-Fetch-Dest": "empty",
+                        "Sec-Fetch-Mode": "cors",
+                        "Sec-Fetch-Site": "same-origin",
+                        "User-Agent": (
+                            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                            "AppleWebKit/537.36 (KHTML, like Gecko) "
+                            "Chrome/131.0.0.0 Safari/537.36"
+                        ),
+                    },
+                    "scMaxBufferedPosts": 100,
+                    "scMaxEachPostBytes": "1536-1536",
+                    "scMinPostsIntervalMs": "60-75",
+                    "scStreamUpServerSecs": "75-210",
+                    "seqKey": "part",
+                    "seqPlacement": "query",
+                    "sessionIDKey": "sid",
+                    "sessionIDLength": "26-30",
+                    "sessionIDPlacement": "query",
+                    "sessionIDTable": "abcdefghijkmnpqrstuvwxyz23456789",
+                    "sessionKey": "sid",
+                    "sessionPlacement": "query",
+                    "uplinkChunkSize": "2048-2048",
+                    "uplinkDataKey": "x_data",
+                    "uplinkDataPlacement": "cookie",
+                    "uplinkHTTPMethod": "GET",
+                    "xPaddingBytes": "128-256",
+                    "xPaddingHeader": "X-Padding",
+                    "xPaddingKey": "x_padding",
+                    "xPaddingObfsMode": True,
+                    "xPaddingPlacement": "cookie",
+                },
+            },
+        }
+
     mobile_outbound["mux"] = {
         "enabled": False,
         "concurrency": -1,
@@ -1582,14 +1668,25 @@ def build_full_xray_config(
     remarks: str,
     is_white: bool,
     sni_pool: list[str],
+    strict_tls: bool = False,
 ) -> dict:
     if is_white:
-        return build_mobile_whitelist_xray_config(line, outbound, remarks, sni_pool)
+        return build_mobile_whitelist_xray_config(
+            line=line,
+            outbound=outbound,
+            remarks=remarks,
+            sni_pool=sni_pool,
+            strict_tls=strict_tls,
+        )
 
     cfg = copy.deepcopy(XRAY_BASE_TEMPLATE)
     cfg["remarks"] = remarks
     proxy_out = copy.deepcopy(outbound)
     proxy_out["tag"] = "proxy"
+    if strict_tls and (proxy_out.get("streamSettings") or {}).get("security") == "tls":
+        tls_s = (proxy_out.get("streamSettings") or {}).get("tlsSettings") or {}
+        tls_s["allowInsecure"] = False
+        (proxy_out.get("streamSettings") or {})["tlsSettings"] = tls_s
     cfg["outbounds"] = [proxy_out] + cfg["outbounds"]
     return cfg
 
@@ -1624,6 +1721,51 @@ def wait_for_port(port: int, timeout: float = XRAY_STARTUP_TIMEOUT, proc: Option
         except OSError:
             time.sleep(0.08)
     return False
+
+
+def _spawn_xray_from_full_config(full_cfg: dict, http_port: int):
+    xray_bin = find_xray_binary()
+    if not xray_bin:
+        log_diag("xray binary not found in PATH or standard folders")
+        return None, None, None
+
+    cfg = copy.deepcopy(full_cfg)
+    cfg["log"] = {"loglevel": "error"}
+    cfg["inbounds"] = [
+        {
+            "listen": "127.0.0.1",
+            "port": http_port,
+            "protocol": "http",
+        }
+    ]
+    # Оставляем proxy, direct, block, dns-out
+    filtered_outbounds = []
+    for ob in cfg.get("outbounds") or []:
+        if ob.get("tag") not in ("metrics_out",):
+            filtered_outbounds.append(ob)
+    if not any(ob.get("tag") == "direct" for ob in filtered_outbounds):
+        filtered_outbounds.append({"protocol": "freedom", "tag": "direct"})
+    cfg["outbounds"] = filtered_outbounds
+
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".json", delete=False, encoding="utf-8") as f:
+            json.dump(cfg, f)
+            path = f.name
+        err_file = tempfile.NamedTemporaryFile(mode="w+", suffix=".log", delete=False, encoding="utf-8")
+        err_path = err_file.name
+        err_file.close()
+        err_handle = open(err_path, "w", encoding="utf-8")
+        proc = subprocess.Popen(
+            [xray_bin, "run", "-config", path],
+            stdout=subprocess.DEVNULL,
+            stderr=err_handle,
+            preexec_fn=os.setsid,
+        )
+        err_handle.close()
+        return proc, path, err_path
+    except OSError as exc:
+        log_diag(f"failed to spawn xray ({xray_bin}): {exc}")
+        return None, None, None
 
 
 def _spawn_xray(outbound: dict, http_port: int):
@@ -1884,36 +2026,57 @@ def expand_reality_with_sni_pool(
 
 
 def _passes_strict_security_config(line: str) -> bool:
+    """
+    Строгая проверка узла для безопасных серверов:
+    1) только security=reality или security=tls (без открытого трафика / слабых схем / allowInsecure);
+    2) валидные address, port, id (UUID для vless/vmess, пароль >= 6 символов для trojan);
+    3) для reality обязательны pbk и sni.
+    """
     cleaned = clean_config_line(line)
     low = cleaned.lower()
+    api_id_port = extract_address_port_id(cleaned)
+    if not api_id_port:
+        return False
+    host, port, ident = api_id_port
+    if not host or host in ("0.0.0.0", "127.0.0.1", "localhost") or not _valid_port(port) or not ident:
+        return False
+
     try:
         if low.startswith("vless://"):
+            if not _is_valid_uuid(ident):
+                return False
             p = urllib.parse.urlparse(cleaned)
             q = urllib.parse.parse_qs(p.query)
-            sec = (q.get("security", ["none"])[0] or "none").strip().lower()
+            sec = (q.get("security", [""])[0] or "").strip().lower()
             sni = (q.get("sni", [""])[0] or "").strip()
             pbk = (q.get("pbk", [""])[0] or "").strip()
             allow_ins = (q.get("allowInsecure", ["0"])[0] or "0").strip().lower()
             if allow_ins in ("1", "true"):
                 return False
             if sec == "reality":
-                return len(pbk) >= 20 and bool(sni) and len(sni) >= 4 and not is_ipv4_literal(sni)
+                return len(pbk) >= 20 and _is_valid_domain(sni) and not is_ipv4_literal(sni)
             if sec == "tls":
-                return bool(sni) and len(sni) >= 4 and not is_ipv4_literal(sni)
+                return _is_valid_domain(sni) and not is_ipv4_literal(sni)
             return False
 
         if low.startswith("trojan://"):
-            p = urllib.parse.urlparse(cleaned)
-            password = urllib.parse.unquote(p.username or "").strip()
-            if len(password) < 6:
+            if len(ident) < 6:
                 return False
+            p = urllib.parse.urlparse(cleaned)
             q = urllib.parse.parse_qs(p.query)
             sec = (q.get("security", ["tls"])[0] or "tls").strip().lower()
             allow_ins = (q.get("allowInsecure", ["0"])[0] or "0").strip().lower()
             sni = (q.get("sni", [p.hostname or ""])[0] or "").strip()
-            return sec != "none" and allow_ins not in ("1", "true") and bool(sni) and len(sni) >= 4 and not is_ipv4_literal(sni)
+            return (
+                sec == "tls"
+                and allow_ins not in ("1", "true")
+                and _is_valid_domain(sni)
+                and not is_ipv4_literal(sni)
+            )
 
         if low.startswith("vmess://"):
+            if not _is_valid_uuid(ident):
+                return False
             b64 = cleaned[8:]
             b64 += "=" * (-len(b64) % 4)
             data = json.loads(base64.b64decode(b64).decode("utf-8", errors="ignore"))
@@ -1922,16 +2085,99 @@ def _passes_strict_security_config(line: str) -> bool:
             tls_flag = str(data.get("tls", "")).strip().lower()
             aid = int(data.get("aid", 0) or 0)
             sni = str(data.get("sni") or data.get("host") or "").strip()
-            return tls_flag in ("tls", "1", "true") and aid <= 4 and bool(sni) and len(sni) >= 4 and not is_ipv4_literal(sni)
+            return (
+                tls_flag in ("tls", "1", "true")
+                and aid <= 4
+                and _is_valid_domain(sni)
+                and not is_ipv4_literal(sni)
+            )
     except Exception:
         return False
     return False
 
 
+def _validate_built_xray_json(cfg: dict) -> bool:
+    """
+    Проверяет собранный JSON-профиль безопасного узла перед реальным прокси-тестом:
+    наличие outbound proxy, валидные address/port/id, security=tls или reality, pbk/sni для reality.
+    """
+    if not isinstance(cfg, dict):
+        return False
+    outbounds = cfg.get("outbounds")
+    if not isinstance(outbounds, list):
+        return False
+    proxy = next((o for o in outbounds if isinstance(o, dict) and o.get("tag") == "proxy"), None)
+    if not proxy:
+        return False
+
+    proto = proxy.get("protocol")
+    settings = proxy.get("settings") or {}
+    stream = proxy.get("streamSettings") or {}
+    sec = (stream.get("security") or "").strip().lower()
+    if sec not in ("tls", "reality"):
+        return False
+
+    host = ""
+    port = 0
+    ident = ""
+
+    if proto in ("vless", "vmess"):
+        vnext = settings.get("vnext") or []
+        if not vnext or not isinstance(vnext, list):
+            return False
+        n0 = vnext[0]
+        host = str(n0.get("address") or "").strip().lower()
+        port = int(n0.get("port") or 0)
+        users = n0.get("users") or []
+        if not users:
+            return False
+        ident = str(users[0].get("id") or "").strip()
+        if not _is_valid_uuid(ident):
+            return False
+    elif proto == "trojan":
+        servers = settings.get("servers") or []
+        if not servers or not isinstance(servers, list):
+            return False
+        s0 = servers[0]
+        host = str(s0.get("address") or "").strip().lower()
+        port = int(s0.get("port") or 0)
+        ident = str(s0.get("password") or "").strip()
+        if len(ident) < 6:
+            return False
+    else:
+        return False
+
+    if not host or host in ("0.0.0.0", "127.0.0.1", "localhost") or not _valid_port(port):
+        return False
+
+    if sec == "reality":
+        r_cfg = stream.get("realitySettings") or {}
+        pbk = str(r_cfg.get("publicKey") or "").strip()
+        sni = str(r_cfg.get("serverName") or "").strip()
+        if len(pbk) < 20 or not _is_valid_domain(sni) or is_ipv4_literal(sni):
+            return False
+    elif sec == "tls":
+        t_cfg = stream.get("tlsSettings") or {}
+        if bool(t_cfg.get("allowInsecure")):
+            return False
+        sni = str(t_cfg.get("serverName") or "").strip()
+        if not _is_valid_domain(sni) or is_ipv4_literal(sni):
+            return False
+
+    return True
+
+
 def security_check_item(
     item: tuple[float, str, str, str, bool, Optional[str]],
     started_at: float,
-) -> Optional[tuple[float, str, str, str, bool, Optional[str]]]:
+) -> Optional[tuple[float, str, str, str, bool, Optional[str], dict]]:
+    """
+    Полная проверка безопасного узла:
+    - строгая проверка схемы (tls/reality), id, address, port, pbk/sni;
+    - TCP-доступность и отсутствие в чёрном списке / заблокированных странах;
+    - сборка исправленного JSON-профиля и его валидация;
+    - реальная прокси-проверка через Xray с замером задержки и проверкой внешнего IP.
+    """
     spd, c_name, c_code, line, is_w, sni_tag = item
     if not time_left(started_at):
         return None
@@ -1940,10 +2186,10 @@ def security_check_item(
     if not _passes_strict_security_config(line):
         return None
 
-    hp = extract_host_port(line)
-    if not hp:
+    api_id_port = extract_address_port_id(line)
+    if not api_id_port:
         return None
-    host, port = hp
+    host, port, _ = api_id_port
     if is_blacklisted(host, port):
         return None
 
@@ -1951,12 +2197,28 @@ def security_check_item(
     if resolved_ip and is_private_or_loopback_ip(resolved_ip):
         return None
 
+    # Реальная TCP-проверка соединения перед запуском Xray
+    if tcp_ping(host, port, timeout_s=min(SECURITY_TIMEOUT, 3.0)) is None:
+        return None
+
     outbound = _line_to_outbound(line)
     if not outbound:
         return None
 
+    preview_remarks = f"{SAFE_BADGE} | {c_name} | {spd:.1f} Mbps | {TAG_HANDLE}"
+    full_cfg = build_full_xray_config(
+        line=line,
+        outbound=outbound,
+        remarks=preview_remarks,
+        is_white=is_w,
+        sni_pool=active_sni_pool,
+        strict_tls=True,
+    )
+    if not _validate_built_xray_json(full_cfg):
+        return None
+
     http_port = get_free_port()
-    proc, cfg, err_path = _spawn_xray(outbound, http_port)
+    proc, cfg_path, err_path = _spawn_xray_from_full_config(full_cfg, http_port)
     if not proc:
         return None
 
@@ -2012,11 +2274,11 @@ def security_check_item(
         if hits < 2 or not latencies or max(latencies) > MAX_SAFE_LATENCY_MS:
             return None
 
-        return spd, c_name, c_code, line, is_w, sni_tag
+        return spd, c_name, c_code, line, is_w, sni_tag, full_cfg
     except Exception:
         return None
     finally:
-        _stop_xray(proc, cfg, err_path)
+        _stop_xray(proc, cfg_path, err_path)
 
 
 def _run_xray_url_checks(
@@ -2360,17 +2622,17 @@ def fetch_all_configs_dedup() -> list[tuple[str, bool]]:
                 all_cfgs.append((c, is_w))
 
     log(f"Собрано {len(all_cfgs)} сырых конфигов. Жёстко удаляем дубликаты...")
-    unique_by_hp: dict[tuple[str, int], tuple[str, bool]] = {}
+    unique_by_api_id: dict[tuple[str, int, str], tuple[str, bool]] = {}
     unique_by_key: dict[str, tuple[str, bool]] = {}
     for cfg, is_w in all_cfgs:
-        hp = extract_host_port(cfg)
+        api_id = extract_address_port_id(cfg)
         dkey = dedup_key(cfg)
-        if not hp or not dkey:
+        if not api_id or not dkey:
             continue
-        if hp in unique_by_hp:
-            prev_cfg, prev_w = unique_by_hp[hp]
+        if api_id in unique_by_api_id:
+            prev_cfg, prev_w = unique_by_api_id[api_id]
             if is_w and not prev_w:
-                unique_by_hp[hp] = (prev_cfg, True)
+                unique_by_api_id[api_id] = (prev_cfg, True)
                 if dkey in unique_by_key:
                     unique_by_key[dkey] = (prev_cfg, True)
             continue
@@ -2379,11 +2641,11 @@ def fetch_all_configs_dedup() -> list[tuple[str, bool]]:
             if is_w and not prev_w:
                 unique_by_key[dkey] = (prev_cfg, True)
             continue
-        unique_by_hp[hp] = (cfg, is_w)
+        unique_by_api_id[api_id] = (cfg, is_w)
         unique_by_key[dkey] = (cfg, is_w)
 
     configs = list(unique_by_key.values())
-    log(f"Уникальных конфигов после очистки дублей: {len(configs)}")
+    log(f"Уникальных конфигов после очистки дублей (address+port+id): {len(configs)}")
     return configs
 
 
@@ -2414,7 +2676,7 @@ def format_server_label(
 ) -> str:
     sni_part = f" | SNI: {sni_tag}" if sni_tag else ""
     if is_safe:
-        wl_part = "white list | " if is_white else ""
+        wl_part = f"{MOBILE_WL_FLAG} LTE/5G white list | " if is_white else ""
         return f"{SAFE_BADGE} | {wl_part}{country_display}{sni_part} | {spd:.1f} Mbps | {TAG_HANDLE}"
     if is_white:
         return f"{EU_FLAG} {MOBILE_WL_FLAG} LTE/5G white list | {country_display}{sni_part} | {spd:.1f} Mbps | {TAG_HANDLE}"
@@ -2480,6 +2742,7 @@ def save_happ_country_json(
                 remarks=node_title,
                 is_white=is_w,
                 sni_pool=sni_pool,
+                strict_tls=False,
             )
             xray_profiles.append(xray_cfg)
 
@@ -2491,6 +2754,45 @@ def save_happ_country_json(
         json.dump(xray_profiles, f, ensure_ascii=False, indent=2)
 
     return groups_count, len(xray_profiles)
+
+
+def save_safe_servers_json(
+    safe_items: list[tuple[float, str, str, str, bool, Optional[str], dict]],
+    file_path: str = SAFE_JSON_FILE,
+) -> int:
+    """
+    Сохраняет проверенные безопасные серверы в виде массива исправленных Xray JSON-профилей
+    без дубликатов по связке (address, port, id).
+    """
+    seen_api_id: set[tuple[str, int, str]] = set()
+    safe_profiles: list[dict] = []
+
+    for idx, (spd, c_name, c_code, line, is_w, sni_tag, full_cfg) in enumerate(safe_items, 1):
+        api_id = extract_address_port_id(line)
+        if not api_id or api_id in seen_api_id:
+            continue
+        seen_api_id.add(api_id)
+
+        flag = country_code_to_flag(c_code)
+        sni_suffix = f" | SNI: {sni_tag}" if sni_tag else ""
+        wl_part = f"{MOBILE_WL_FLAG} LTE/5G white list | " if is_w else ""
+        remarks = (
+            f"{SAFE_BADGE} #{idx:02d} | {wl_part}{flag} {c_name.lower()}"
+            f"{sni_suffix} | {spd:.1f} Mbps | {TAG_HANDLE}"
+        )
+        cfg_copy = copy.deepcopy(full_cfg)
+        cfg_copy["remarks"] = remarks
+        if _validate_built_xray_json(cfg_copy):
+            safe_profiles.append(cfg_copy)
+
+    parent_dir = os.path.dirname(os.path.abspath(file_path))
+    if parent_dir:
+        os.makedirs(parent_dir, exist_ok=True)
+
+    with open(file_path, "w", encoding="utf-8") as f:
+        json.dump(safe_profiles, f, ensure_ascii=False, indent=2)
+
+    return len(safe_profiles)
 
 
 def upload_to_github_with_retry(content: str, file_path: str) -> bool:
@@ -2763,12 +3065,16 @@ def main() -> None:
         f"white list в конце: {len(white_located)}) | Топ-1: {top_country} ({top_spd:.1f} Mbps)"
     )
 
-    # Второй этап: усиленная проверка безопасности поверх уже отфильтрованных рабочих серверов
+    # Этап безопасных серверов: строгая валидация tls/reality + id/address/port/pbk/sni +
+    # дедупликация address+port+id + сборка исправленного JSON + реальная проверка соединения
     log(
-        f"Усиленный этап безопасности: проверяем {len(located)} отфильтрованных серверов "
+        f"Этап безопасных серверов (исправленный JSON): проверяем {len(located)} узлов "
         f"в {SECURITY_WORKERS} потоках (лимит отклика <= {MAX_SAFE_LATENCY_MS:.0f} мс)..."
     )
-    safe_located: list[tuple[float, str, str, str, bool, Optional[str]]] = []
+    safe_located: list[tuple[float, str, str, str, bool, Optional[str], dict]] = []
+    seen_safe_api_id: set[tuple[str, int, str]] = set()
+    safe_lock = Lock()
+
     with ThreadPoolExecutor(max_workers=SECURITY_WORKERS) as ex:
         sec_futures = {ex.submit(security_check_item, item, started_at): item for item in located}
         for fut in as_completed(sec_futures):
@@ -2777,19 +3083,30 @@ def main() -> None:
             except Exception:
                 res = None
             if res:
-                safe_located.append(res)
+                api_id = extract_address_port_id(res[3])
+                if not api_id:
+                    continue
+                with safe_lock:
+                    if api_id in seen_safe_api_id:
+                        continue
+                    seen_safe_api_id.add(api_id)
+                    safe_located.append(res)
+
+    safe_located.sort(key=lambda x: (x[4], -x[0]))
+    safe_json_cnt = save_safe_servers_json(safe_located, SAFE_JSON_FILE)
+    log(f"Безопасных серверов в исправленном JSON ({SAFE_JSON_FILE}): {safe_json_cnt}")
 
     safe_regular = sorted([x for x in safe_located if not x[4]], key=lambda x: x[0], reverse=True)
     safe_white = sorted([x for x in safe_located if x[4]], key=lambda x: x[0], reverse=True)
 
     safe_configs: list[str] = []
-    for idx, (spd, c_name, c_code, line, _, sni_tag) in enumerate(safe_regular):
+    for idx, (spd, c_name, c_code, line, _, sni_tag, _) in enumerate(safe_regular):
         flag = country_code_to_flag(c_code)
         country_display = f"{flag} {c_name}".strip()
         label = format_server_label(idx, spd, country_display, is_white=False, is_safe=True, sni_tag=sni_tag)
         safe_configs.append(rename_config_with_label(line, label))
 
-    for spd, c_name, c_code, line, _, sni_tag in safe_white:
+    for spd, c_name, c_code, line, _, sni_tag, _ in safe_white:
         flag = country_code_to_flag(c_code)
         country_display = f"{flag} {c_name}".strip()
         label = format_server_label(0, spd, country_display, is_white=True, is_safe=True, sni_tag=sni_tag)
@@ -2803,7 +3120,7 @@ def main() -> None:
         upload_to_github_with_retry(safe_text, SAFE_OUTPUT)
         log(f"Безопасных серверов сохранено в {SAFE_OUTPUT}: {len(safe_configs)}")
     else:
-        log(f"Ни один сервер не прошёл усиленную проверку безопасности — {SAFE_OUTPUT} не перезаписан.")
+        log(f"Ни один сервер не прошёл строгую проверку безопасности — {SAFE_OUTPUT} не перезаписан.")
 
 
 if __name__ == "__main__":
